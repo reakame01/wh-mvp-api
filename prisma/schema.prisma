@@ -16,6 +16,15 @@ enum Role {
 
 enum StockMovementType {
   ADJUSTMENT
+  RECEIPT
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
 }
 
 enum AdjustmentReasonCode {
@@ -47,6 +56,8 @@ model User {
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   refreshTokens  RefreshToken[]
   stockMovements StockMovement[]
+  purchaseOrders PurchaseOrder[]
+  goodsReceipts  GoodsReceipt[]
 
   @@map("users")
 }
@@ -110,8 +121,9 @@ model Location {
   warehouse        Warehouse  @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   parent           Location?  @relation("LocationTree", fields: [parentLocationId], references: [id], onDelete: Restrict)
   children         Location[] @relation("LocationTree")
-  stockBalances    StockBalance[]
-  stockMovements   StockMovement[]
+  stockBalances     StockBalance[]
+  stockMovements    StockMovement[]
+  goodsReceiptLines GoodsReceiptLine[]
 
   @@unique([warehouseId, code])
   @@index([warehouseId])
@@ -142,6 +154,7 @@ model Supplier {
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  purchaseOrders PurchaseOrder[]
 
   @@map("suppliers")
 }
@@ -159,8 +172,9 @@ model Product {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   category       Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  stockBalances  StockBalance[]
-  stockMovements StockMovement[]
+  stockBalances      StockBalance[]
+  stockMovements     StockMovement[]
+  purchaseOrderLines PurchaseOrderLine[]
 
   @@index([categoryId])
   @@map("products")
@@ -188,19 +202,95 @@ model StockMovement {
   productId       String               @map("product_id")
   locationId      String               @map("location_id")
   type            StockMovementType
-  quantityDelta   Decimal              @map("quantity_delta") @db.Decimal(18, 4)
-  reasonCode      AdjustmentReasonCode @map("reason_code")
-  note            String?
-  createdByUserId String               @map("created_by_user_id")
-  idempotencyKey  String               @map("idempotency_key")
-  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  product         Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
-  location        Location             @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  createdBy       User                 @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  quantityDelta      Decimal               @map("quantity_delta") @db.Decimal(18, 4)
+  reasonCode         AdjustmentReasonCode? @map("reason_code")
+  note               String?
+  createdByUserId    String                @map("created_by_user_id")
+  idempotencyKey     String                @map("idempotency_key")
+  goodsReceiptLineId String?               @unique @map("goods_receipt_line_id")
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  product            Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  location           Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  createdBy          User                  @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  goodsReceiptLine   GoodsReceiptLine?     @relation(fields: [goodsReceiptLineId], references: [id], onDelete: Restrict)
 
   @@unique([createdByUserId, idempotencyKey])
   @@index([productId])
   @@index([locationId])
   @@index([createdAt])
   @@map("stock_movements")
+}
+
+model PurchaseOrder {
+  id               String              @id @default(cuid())
+  number           String              @unique
+  supplierId       String              @map("supplier_id")
+  status           PurchaseOrderStatus
+  expectedAt       DateTime?           @map("expected_at") @db.Timestamptz(3)
+  createdByUserId  String              @map("created_by_user_id")
+  idempotencyKey   String              @map("idempotency_key")
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  supplier         Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  createdBy        User                @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  lines            PurchaseOrderLine[]
+  goodsReceipts    GoodsReceipt[]
+
+  @@unique([createdByUserId, idempotencyKey])
+  @@index([supplierId])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id                 String             @id @default(cuid())
+  purchaseOrderId    String             @map("purchase_order_id")
+  lineNumber         Int                @map("line_number")
+  productId          String             @map("product_id")
+  orderedQty         Decimal            @map("ordered_qty") @db.Decimal(18, 4)
+  receivedQty        Decimal            @default(0) @map("received_qty") @db.Decimal(18, 4)
+  purchaseOrder      PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  product            Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  goodsReceiptLines  GoodsReceiptLine[]
+
+  @@unique([purchaseOrderId, lineNumber])
+  @@unique([purchaseOrderId, productId])
+  @@unique([id, purchaseOrderId])
+  @@index([productId])
+  @@map("purchase_order_lines")
+}
+
+model GoodsReceipt {
+  id              String             @id @default(cuid())
+  number          String             @unique
+  purchaseOrderId String             @map("purchase_order_id")
+  createdByUserId String             @map("created_by_user_id")
+  idempotencyKey  String             @map("idempotency_key")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  purchaseOrder   PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  createdBy       User               @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  lines           GoodsReceiptLine[]
+
+  @@unique([createdByUserId, idempotencyKey])
+  @@unique([id, purchaseOrderId])
+  @@index([purchaseOrderId])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id                   String            @id @default(cuid())
+  goodsReceiptId       String            @map("goods_receipt_id")
+  purchaseOrderId      String            @map("purchase_order_id")
+  lineNumber           Int               @map("line_number")
+  purchaseOrderLineId  String            @map("purchase_order_line_id")
+  locationId           String            @map("location_id")
+  quantityReceived     Decimal           @map("quantity_received") @db.Decimal(18, 4)
+  goodsReceipt         GoodsReceipt      @relation(fields: [goodsReceiptId, purchaseOrderId], references: [id, purchaseOrderId], onDelete: Restrict, map: "goods_receipt_lines_grn_fkey")
+  purchaseOrderLine    PurchaseOrderLine @relation(fields: [purchaseOrderLineId, purchaseOrderId], references: [id, purchaseOrderId], onDelete: Restrict, map: "goods_receipt_lines_po_line_fkey")
+  location             Location          @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  stockMovement        StockMovement?
+
+  @@unique([goodsReceiptId, lineNumber])
+  @@unique([goodsReceiptId, purchaseOrderLineId])
+  @@index([locationId])
+  @@map("goods_receipt_lines")
 }

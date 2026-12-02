@@ -39,6 +39,19 @@ describe('permission matrix (seed rules)', () => {
     ]);
   });
 
+  it('grants inbound:read to all roles and inbound:write to Manager+Admin', () => {
+    expect(rolesForPermission('inbound:read')).toEqual([
+      Role.Viewer,
+      Role.Staff,
+      Role.Manager,
+      Role.Admin,
+    ]);
+    expect(rolesForPermission('inbound:write')).toEqual([
+      Role.Manager,
+      Role.Admin,
+    ]);
+  });
+
   it('does not give Viewer any write permission', () => {
     const viewerWrites = buildRolePermissionPairs().filter(
       (p) => p.role === Role.Viewer && p.code.endsWith(':write'),

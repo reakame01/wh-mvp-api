@@ -37,6 +37,7 @@ function mapMovement(row: PrismaStockMovement): StockMovement {
     quantityDelta: row.quantityDelta.toFixed(4),
     reasonCode: row.reasonCode,
     note: row.note,
+    goodsReceiptLineId: row.goodsReceiptLineId,
     createdByUserId: row.createdByUserId,
     idempotencyKey: row.idempotencyKey,
     createdAt: row.createdAt,
