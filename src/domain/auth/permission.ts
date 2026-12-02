@@ -13,6 +13,8 @@ export const PERMISSION_CODES = [
   'locations:write',
   'stock:read',
   'stock:write',
+  'inbound:read',
+  'inbound:write',
 ] as const;
 
 export type PermissionCode = (typeof PERMISSION_CODES)[number];

@@ -21,6 +21,8 @@ const PERMISSION_DESCRIPTIONS: Record<(typeof PERMISSION_CODES)[number], string>
     'locations:write': 'Create and update locations',
     'stock:read': 'Read stock balances and movements',
     'stock:write': 'Record stock adjustments',
+    'inbound:read': 'Read purchase orders and goods receipts',
+    'inbound:write': 'Create purchase orders and goods receipts',
   };
 
 function toPrismaRole(role: string): Role {
