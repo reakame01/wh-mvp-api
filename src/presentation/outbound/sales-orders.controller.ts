@@ -10,9 +10,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { AllocateSalesOrderUseCase } from '../../application/outbound/allocate-sales-order.use-case';
 import { CancelSalesOrderUseCase } from '../../application/outbound/cancel-sales-order.use-case';
 import { ConfirmSalesOrderUseCase } from '../../application/outbound/confirm-sales-order.use-case';
 import { CreateSalesOrderUseCase } from '../../application/outbound/create-sales-order.use-case';
+import { GetPickListUseCase } from '../../application/outbound/get-pick-list.use-case';
 import { GetSalesOrderUseCase } from '../../application/outbound/get-sales-order.use-case';
 import { ListSalesOrdersUseCase } from '../../application/outbound/list-sales-orders.use-case';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -29,9 +31,11 @@ export class SalesOrdersController {
   constructor(
     private readonly createSalesOrder: CreateSalesOrderUseCase,
     private readonly confirmSalesOrder: ConfirmSalesOrderUseCase,
+    private readonly allocateSalesOrder: AllocateSalesOrderUseCase,
     private readonly cancelSalesOrder: CancelSalesOrderUseCase,
     private readonly listSalesOrders: ListSalesOrdersUseCase,
     private readonly getSalesOrder: GetSalesOrderUseCase,
+    private readonly getPickList: GetPickListUseCase,
   ) {}
 
   @Post()
@@ -60,6 +64,12 @@ export class SalesOrdersController {
     return this.confirmSalesOrder.execute(id);
   }
 
+  @Post(':id/allocate')
+  @RequirePermissions('outbound:write')
+  allocate(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.allocateSalesOrder.execute(id, user.userId);
+  }
+
   @Post(':id/cancel')
   @RequirePermissions('outbound:write')
   cancel(@Param('id') id: string) {
@@ -70,6 +80,12 @@ export class SalesOrdersController {
   @RequirePermissions('outbound:read')
   list(@Query() query: ListSalesOrdersQueryDto) {
     return this.listSalesOrders.execute(query);
+  }
+
+  @Get(':id/pick-list')
+  @RequirePermissions('outbound:read')
+  pickList(@Param('id') id: string) {
+    return this.getPickList.execute(id);
   }
 
   @Get(':id')

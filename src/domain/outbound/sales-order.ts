@@ -34,6 +34,41 @@ export type SalesOrder = SalesOrderHeader & {
   lines: SalesOrderLine[];
 };
 
+export const ALLOCATION_STATUSES = ['ACTIVE', 'RELEASED', 'CONSUMED'] as const;
+
+export type AllocationStatus = (typeof ALLOCATION_STATUSES)[number];
+
+export type SalesOrderAllocation = {
+  id: string;
+  salesOrderLineId: string;
+  lineNumber: number;
+  productId: string;
+  locationId: string;
+  locationCode: string;
+  quantity: string;
+  status: AllocationStatus;
+};
+
+export type SalesOrderWithAllocations = SalesOrder & {
+  allocations: SalesOrderAllocation[];
+};
+
+export type PickListItem = {
+  allocationId: string;
+  lineNumber: number;
+  productId: string;
+  sku: string;
+  locationId: string;
+  locationCode: string;
+  quantity: string;
+};
+
+export type PickList = {
+  salesOrderId: string;
+  status: SalesOrderStatus;
+  items: PickListItem[];
+};
+
 export function nextStatusOnConfirm(status: SalesOrderStatus): 'CONFIRMED' {
   if (status !== 'DRAFT') {
     throw new OutboundInvalidTransitionError();
@@ -42,8 +77,20 @@ export function nextStatusOnConfirm(status: SalesOrderStatus): 'CONFIRMED' {
 }
 
 export function nextStatusOnCancel(status: SalesOrderStatus): 'CANCELLED' {
-  if (status === 'DRAFT' || status === 'CONFIRMED') {
+  if (
+    status === 'DRAFT' ||
+    status === 'CONFIRMED' ||
+    status === 'ALLOCATED' ||
+    status === 'PICKED'
+  ) {
     return 'CANCELLED';
   }
   throw new OutboundInvalidTransitionError();
+}
+
+export function nextStatusOnAllocate(status: SalesOrderStatus): 'ALLOCATED' {
+  if (status !== 'CONFIRMED') {
+    throw new OutboundInvalidTransitionError();
+  }
+  return 'ALLOCATED';
 }

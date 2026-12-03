@@ -1,7 +1,9 @@
 import type {
+  PickList,
   SalesOrder,
   SalesOrderHeader,
   SalesOrderStatus,
+  SalesOrderWithAllocations,
 } from '../../../domain/outbound/sales-order';
 
 export const SALES_ORDER_REPOSITORY = Symbol('SALES_ORDER_REPOSITORY');
@@ -69,4 +71,23 @@ export interface SalesOrderQueryPort {
   list(
     query: SalesOrderListQuery,
   ): Promise<{ items: SalesOrderHeader[]; total: number }>;
+}
+
+export type AllocateFailure = 'product_inactive' | 'insufficient';
+
+export type AllocateResult =
+  | { ok: true; order: SalesOrderWithAllocations }
+  | { ok: false; reason: AllocateFailure };
+
+/** Separate from SalesOrderTransitionPort so existing mocks stay valid. */
+export interface SalesOrderAllocationPort {
+  findById(id: string): Promise<SalesOrder | null>;
+  allocateIfConfirmed(
+    id: string,
+    userId: string,
+  ): Promise<AllocateResult | null>;
+}
+
+export interface SalesOrderPickListPort {
+  findPickList(id: string): Promise<PickList | null>;
 }

@@ -60,7 +60,20 @@ describe('CancelSalesOrderUseCase', () => {
     expect(orders.cancelIfAllowed).not.toHaveBeenCalled();
   });
 
-  it.each(['ALLOCATED', 'PICKED', 'SHIPPED', 'CANCELLED'] as const)(
+  it.each(['ALLOCATED', 'PICKED'] as const)(
+    'cancels from %s and asks the repository to release',
+    async (status) => {
+      orders.findById.mockResolvedValue(salesOrder(status));
+      orders.cancelIfAllowed.mockResolvedValue(salesOrder('CANCELLED'));
+
+      const actual = await useCase.execute('so1');
+
+      expect(actual.status).toBe('CANCELLED');
+      expect(orders.cancelIfAllowed).toHaveBeenCalledWith('so1');
+    },
+  );
+
+  it.each(['SHIPPED', 'CANCELLED'] as const)(
     'rejects cancel from %s without writing',
     async (status) => {
       orders.findById.mockResolvedValue(salesOrder(status));

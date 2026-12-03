@@ -4,6 +4,7 @@ import {
   OutboundConcurrencyConflictError,
   OutboundInvalidInputError,
   OutboundInvalidTransitionError,
+  OutboundInsufficientStockError,
   ProductInactiveError,
   SalesOrderNotFoundError,
   WarehouseInactiveError,
@@ -43,5 +44,17 @@ describe('OutboundExceptionFilter', () => {
         expect.objectContaining({ code: error.code }),
       );
     }
+  });
+
+  it('maps insufficient stock to 409', () => {
+    const { host, status, json } = hostWithResponse();
+    const error = new OutboundInsufficientStockError();
+
+    filter.catch(error, host);
+
+    expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'OUTBOUND_INSUFFICIENT_STOCK' }),
+    );
   });
 });

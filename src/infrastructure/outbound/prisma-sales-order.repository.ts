@@ -5,20 +5,28 @@ import {
   type SalesOrderLine as PrismaSalesOrderLine,
 } from '@prisma/client';
 import {
+  AllocateResult,
   CreateSalesOrderPersistInput,
   CreateSalesOrderPersistResult,
   ConfirmResult,
+  SalesOrderAllocationPort,
   SalesOrderListQuery,
+  SalesOrderPickListPort,
   SalesOrderQueryPort,
   SalesOrderRepositoryPort,
   SalesOrderTransitionPort,
 } from '../../application/outbound/ports/sales-order.repository.port';
+import { planAllocation } from '../../domain/outbound/allocation-plan';
 import { OutboundConcurrencyConflictError } from '../../domain/outbound/outbound.errors';
 import type {
+  PickList,
+  PickListItem,
   SalesOrder,
+  SalesOrderAllocation,
   SalesOrderHeader,
   SalesOrderLine,
 } from '../../domain/outbound/sales-order';
+import { availableQuantity } from '../../domain/stock/stock-balance';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseSort } from '../master-data/sort';
 
@@ -41,7 +49,9 @@ export class PrismaSalesOrderRepository
   implements
     SalesOrderRepositoryPort,
     SalesOrderTransitionPort,
-    SalesOrderQueryPort
+    SalesOrderQueryPort,
+    SalesOrderAllocationPort,
+    SalesOrderPickListPort
 {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -132,12 +142,16 @@ export class PrismaSalesOrderRepository
   async cancelIfAllowed(id: string): Promise<SalesOrder | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
-      if (status === null) {
+      if (
+        status !== 'DRAFT' &&
+        status !== 'CONFIRMED' &&
+        status !== 'ALLOCATED' &&
+        status !== 'PICKED'
+      ) {
         return null;
       }
-      const allowed = status === 'DRAFT' || status === 'CONFIRMED';
-      if (!allowed) {
-        return null;
+      if (status === 'ALLOCATED' || status === 'PICKED') {
+        await releaseActiveAllocations(tx, id);
       }
       const updated = await tx.salesOrder.update({
         where: { id },
@@ -146,6 +160,130 @@ export class PrismaSalesOrderRepository
       });
       return mapOrder(updated);
     });
+  }
+
+  async allocateIfConfirmed(
+    id: string,
+    userId: string,
+  ): Promise<AllocateResult | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const status = await lockStatus(tx, id);
+      if (status !== 'CONFIRMED') {
+        return null;
+      }
+      const order = await tx.salesOrder.findUnique({
+        where: { id },
+        include: { lines: { orderBy: { lineNumber: 'asc' } } },
+      });
+      if (!order) {
+        return null;
+      }
+      const productIds = order.lines.map((line) => line.productId);
+      const products = await tx.product.findMany({
+        where: { id: { in: productIds } },
+      });
+      const activeIds = new Set(
+        products
+          .filter((product) => product.isActive)
+          .map((product) => product.id),
+      );
+      if (productIds.some((productId) => !activeIds.has(productId))) {
+        return { ok: false, reason: 'product_inactive' };
+      }
+
+      // Lock balances by (product_id, location_id). The walk uses location code.
+      const locked = await tx.$queryRaw<LockedBalance[]>`
+        SELECT sb.product_id, sb.location_id, sb.on_hand, sb.reserved, l.code
+        FROM stock_balances sb
+        JOIN locations l ON l.id = sb.location_id
+        WHERE sb.product_id IN (${Prisma.join(productIds)})
+          AND l.warehouse_id = ${order.warehouseId}
+          AND l.is_active = TRUE
+        ORDER BY sb.product_id, sb.location_id
+        FOR UPDATE OF sb
+      `;
+      const plan = planAllocation(
+        order.lines.map((line) => ({
+          salesOrderLineId: line.id,
+          lineNumber: line.lineNumber,
+          productId: line.productId,
+          orderedQty: line.orderedQty.toFixed(4),
+        })),
+        locked.map((row) => ({
+          productId: row.product_id,
+          locationId: row.location_id,
+          locationCode: row.code,
+          available: availableQuantity(
+            row.on_hand.toFixed(4),
+            row.reserved.toFixed(4),
+          ),
+        })),
+      );
+      if (!plan.ok) {
+        return { ok: false, reason: 'insufficient' };
+      }
+
+      await tx.stockAllocation.createMany({
+        data: plan.allocations.map((allocation) => ({
+          salesOrderId: id,
+          salesOrderLineId: allocation.salesOrderLineId,
+          productId: allocation.productId,
+          locationId: allocation.locationId,
+          quantity: new Prisma.Decimal(allocation.quantity),
+          status: 'ACTIVE',
+          createdByUserId: userId,
+        })),
+      });
+      for (const allocation of plan.allocations) {
+        await tx.stockBalance.update({
+          where: {
+            productId_locationId: {
+              productId: allocation.productId,
+              locationId: allocation.locationId,
+            },
+          },
+          data: {
+            reserved: { increment: new Prisma.Decimal(allocation.quantity) },
+          },
+        });
+      }
+      const updated = await tx.salesOrder.update({
+        where: { id },
+        data: { status: 'ALLOCATED' },
+        include: { lines: { orderBy: { lineNumber: 'asc' } } },
+      });
+      return {
+        ok: true,
+        order: {
+          ...mapOrder(updated),
+          allocations: await loadAllocations(tx, id),
+        },
+      };
+    });
+  }
+
+  async findPickList(id: string): Promise<PickList | null> {
+    const order = await this.prisma.salesOrder.findUnique({ where: { id } });
+    if (!order) {
+      return null;
+    }
+    if (order.status !== 'ALLOCATED' && order.status !== 'PICKED') {
+      return { salesOrderId: order.id, status: order.status, items: [] };
+    }
+    const rows = await this.prisma.stockAllocation.findMany({
+      where: { salesOrderId: id, status: 'ACTIVE' },
+      include: { product: true, location: true, salesOrderLine: true },
+    });
+    const items = rows.sort(comparePickRows).map((row): PickListItem => ({
+      allocationId: row.id,
+      lineNumber: row.salesOrderLine.lineNumber,
+      productId: row.productId,
+      sku: row.product.sku,
+      locationId: row.locationId,
+      locationCode: row.location.code,
+      quantity: row.quantity.toFixed(4),
+    }));
+    return { salesOrderId: order.id, status: order.status, items };
   }
 
   async list(
@@ -267,6 +405,148 @@ async function lockStatus(
     FOR UPDATE
   `;
   return rows[0]?.status ?? null;
+}
+
+type LockedBalance = {
+  product_id: string;
+  location_id: string;
+  on_hand: Prisma.Decimal;
+  reserved: Prisma.Decimal;
+  code: string;
+};
+
+type AllocationWithPlace = Prisma.StockAllocationGetPayload<{
+  include: { location: true; salesOrderLine: true };
+}>;
+
+async function loadAllocations(
+  tx: Prisma.TransactionClient,
+  salesOrderId: string,
+): Promise<SalesOrderAllocation[]> {
+  const rows = await tx.stockAllocation.findMany({
+    where: { salesOrderId },
+    include: { location: true, salesOrderLine: true },
+  });
+  return rows.sort(compareAllocationRows).map(mapAllocation);
+}
+
+function mapAllocation(row: AllocationWithPlace): SalesOrderAllocation {
+  return {
+    id: row.id,
+    salesOrderLineId: row.salesOrderLineId,
+    lineNumber: row.salesOrderLine.lineNumber,
+    productId: row.productId,
+    locationId: row.locationId,
+    locationCode: row.location.code,
+    quantity: row.quantity.toFixed(4),
+    status: row.status,
+  };
+}
+
+function compareAllocationRows(
+  left: AllocationWithPlace,
+  right: AllocationWithPlace,
+): number {
+  if (left.salesOrderLine.lineNumber !== right.salesOrderLine.lineNumber) {
+    return left.salesOrderLine.lineNumber - right.salesOrderLine.lineNumber;
+  }
+  return compareCodeThenId(
+    left.location.code,
+    right.location.code,
+    left.locationId,
+    right.locationId,
+  );
+}
+
+function comparePickRows(
+  left: AllocationWithPlace,
+  right: AllocationWithPlace,
+): number {
+  const byCode = compareCodeThenId(
+    left.location.code,
+    right.location.code,
+    left.locationId,
+    right.locationId,
+  );
+  if (byCode !== 0) {
+    return byCode;
+  }
+  return left.salesOrderLine.lineNumber - right.salesOrderLine.lineNumber;
+}
+
+function compareCodeThenId(
+  leftCode: string,
+  rightCode: string,
+  leftId: string,
+  rightId: string,
+): number {
+  if (leftCode < rightCode) {
+    return -1;
+  }
+  if (leftCode > rightCode) {
+    return 1;
+  }
+  if (leftId < rightId) {
+    return -1;
+  }
+  if (leftId > rightId) {
+    return 1;
+  }
+  return 0;
+}
+
+async function releaseActiveAllocations(
+  tx: Prisma.TransactionClient,
+  salesOrderId: string,
+): Promise<void> {
+  const allocations = await tx.stockAllocation.findMany({
+    where: { salesOrderId, status: 'ACTIVE' },
+  });
+  if (allocations.length === 0) {
+    return;
+  }
+  const keys = [
+    ...new Map(
+      allocations.map((allocation) => [
+        `${allocation.productId}\0${allocation.locationId}`,
+        {
+          productId: allocation.productId,
+          locationId: allocation.locationId,
+        },
+      ]),
+    ).values(),
+  ].sort((left, right) => {
+    if (left.productId === right.productId) {
+      return left.locationId < right.locationId ? -1 : 1;
+    }
+    return left.productId < right.productId ? -1 : 1;
+  });
+  const tuples = Prisma.join(
+    keys.map((key) => Prisma.sql`(${key.productId}, ${key.locationId})`),
+  );
+  await tx.$queryRaw`
+    SELECT product_id, location_id
+    FROM stock_balances
+    WHERE (product_id, location_id) IN (${tuples})
+    ORDER BY product_id, location_id
+    FOR UPDATE
+  `;
+  const closedAt = new Date();
+  for (const allocation of allocations) {
+    await tx.stockBalance.update({
+      where: {
+        productId_locationId: {
+          productId: allocation.productId,
+          locationId: allocation.locationId,
+        },
+      },
+      data: { reserved: { decrement: allocation.quantity } },
+    });
+    await tx.stockAllocation.update({
+      where: { id: allocation.id },
+      data: { status: 'RELEASED', closedAt },
+    });
+  }
 }
 
 function mapLine(row: PrismaSalesOrderLine): SalesOrderLine {
