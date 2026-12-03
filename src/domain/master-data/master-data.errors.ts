@@ -113,6 +113,18 @@ export class SupplierCodeTakenError extends MasterDataError {
   }
 }
 
+export class CustomerNotFoundError extends MasterDataError {
+  constructor() {
+    super('CUSTOMER_NOT_FOUND', 'Customer not found');
+  }
+}
+
+export class CustomerCodeTakenError extends MasterDataError {
+  constructor() {
+    super('CUSTOMER_CODE_TAKEN', 'Customer code is already in use');
+  }
+}
+
 export class ProductNotFoundError extends MasterDataError {
   constructor() {
     super('PRODUCT_NOT_FOUND', 'Product not found');

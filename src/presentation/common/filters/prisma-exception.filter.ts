@@ -12,6 +12,7 @@ type UniqueConflictCode =
   | 'WAREHOUSE_CODE_TAKEN'
   | 'CATEGORY_CODE_TAKEN'
   | 'SUPPLIER_CODE_TAKEN'
+  | 'CUSTOMER_CODE_TAKEN'
   | 'PRODUCT_SKU_TAKEN'
   | 'PRODUCT_BARCODE_TAKEN'
   | 'CONFLICT';
@@ -21,6 +22,7 @@ const UNIQUE_MESSAGES: Record<UniqueConflictCode, string> = {
   WAREHOUSE_CODE_TAKEN: 'Warehouse code is already in use',
   CATEGORY_CODE_TAKEN: 'Category code is already in use',
   SUPPLIER_CODE_TAKEN: 'Supplier code is already in use',
+  CUSTOMER_CODE_TAKEN: 'Customer code is already in use',
   PRODUCT_SKU_TAKEN: 'Product SKU is already in use',
   PRODUCT_BARCODE_TAKEN: 'Product barcode is already in use',
   CONFLICT: 'Unique constraint violated',
@@ -60,6 +62,9 @@ function uniqueConflictCode(
     }
     if (model === 'supplier') {
       return 'SUPPLIER_CODE_TAKEN';
+    }
+    if (model === 'customer') {
+      return 'CUSTOMER_CODE_TAKEN';
     }
     if (model === 'warehouse' || model === undefined) {
       return 'WAREHOUSE_CODE_TAKEN';
