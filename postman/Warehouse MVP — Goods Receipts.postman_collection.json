@@ -1,0 +1,611 @@
+{
+  "info": {
+    "_postman_id": "d4e5f6a7-b8c9-0123-def0-234567890abd",
+    "name": "Warehouse MVP — Goods Receipts",
+    "description": "Slice 4.3 smoke: reject a staff write, reject a draft purchase order, post a goods receipt, replay the idempotency key, get, list, and reject an over-receipt.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{ "key": "baseUrl", "value": "http://localhost:3000" }],
+  "item": [
+    {
+      "name": "01 Login as Admin",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.environment.set('accessToken', pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "02 Ensure category",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnCategoryCode', `GRN-CAT-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('created', () => pm.expect([200, 201]).to.include(pm.response.code));",
+              "pm.environment.set('categoryId', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"{{grnCategoryCode}}\",\n  \"name\": \"GRN Test Category\"\n}"
+        },
+        "url": "{{baseUrl}}/categories"
+      }
+    },
+    {
+      "name": "03 Ensure supplier",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnSupplierCode', `GRN-SUP-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('created', () => pm.expect([200, 201]).to.include(pm.response.code));",
+              "pm.environment.set('supplierId', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"{{grnSupplierCode}}\",\n  \"name\": \"GRN Test Supplier\"\n}"
+        },
+        "url": "{{baseUrl}}/suppliers"
+      }
+    },
+    {
+      "name": "04 Ensure product",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnProductSku', `GRN-SKU-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('created', () => pm.expect([200, 201]).to.include(pm.response.code));",
+              "pm.environment.set('productId', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sku\": \"{{grnProductSku}}\",\n  \"name\": \"GRN Widget\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"unit\": \"EA\",\n  \"reorderPoint\": \"1\"\n}"
+        },
+        "url": "{{baseUrl}}/products"
+      }
+    },
+    {
+      "name": "05 Ensure warehouse",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnWarehouseCode', `GRN-WH-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('created', () => pm.expect([200, 201]).to.include(pm.response.code));",
+              "pm.environment.set('warehouseId', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"{{grnWarehouseCode}}\",\n  \"name\": \"GRN Warehouse\"\n}"
+        },
+        "url": "{{baseUrl}}/warehouses"
+      }
+    },
+    {
+      "name": "06 Ensure location",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnLocationCode', `GRN-BIN-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('created', () => pm.expect([200, 201]).to.include(pm.response.code));",
+              "pm.environment.set('locationId', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"warehouseId\": \"{{warehouseId}}\",\n  \"code\": \"{{grnLocationCode}}\",\n  \"name\": \"GRN Bin\"\n}"
+        },
+        "url": "{{baseUrl}}/locations"
+      }
+    },
+    {
+      "name": "07 Create staff user",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('staffEmail', `grn-staff-${Date.now()}@warehouse.local`);",
+              "pm.environment.set('staffPassword', 'Staff1234!');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('created', () => pm.expect([200, 201]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\",\n  \"fullName\": \"GRN Staff\",\n  \"role\": \"Staff\"\n}"
+        },
+        "url": "{{baseUrl}}/users"
+      }
+    },
+    {
+      "name": "08 Login as Staff",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.environment.set('staffAccessToken', pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "09 Staff cannot create a goods receipt",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 403', () => pm.response.to.have.status(403));",
+              "pm.test('AUTH_FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('AUTH_FORBIDDEN'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{staffAccessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "staff-should-fail" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"purchaseOrderId\": \"missing\",\n  \"lines\": [\n    {\n      \"purchaseOrderLineId\": \"missing\",\n      \"locationId\": \"{{locationId}}\",\n      \"quantityReceived\": \"1.0000\"\n    }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/goods-receipts"
+      }
+    },
+    {
+      "name": "10 Login as Admin again",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.environment.set('accessToken', pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "11 Create a draft purchase order",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnDraftPoKey', `grn-draft-po-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.environment.set('draftPurchaseOrderId', body.id);",
+              "pm.environment.set('draftPurchaseOrderLineId', body.lines[0].id);",
+              "pm.test('draft', () => pm.expect(body.status).to.eql('DRAFT'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{grnDraftPoKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"supplierId\": \"{{supplierId}}\",\n  \"lines\": [\n    { \"productId\": \"{{productId}}\", \"orderedQty\": \"2.0000\" }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/purchase-orders"
+      }
+    },
+    {
+      "name": "12 Draft purchase order cannot be received",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnDraftKey', `grn-draft-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 409', () => pm.response.to.have.status(409));",
+              "pm.test('invalid transition', () => pm.expect(pm.response.json().code).to.eql('INBOUND_INVALID_TRANSITION'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{grnDraftKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"purchaseOrderId\": \"{{draftPurchaseOrderId}}\",\n  \"lines\": [\n    {\n      \"purchaseOrderLineId\": \"{{draftPurchaseOrderLineId}}\",\n      \"locationId\": \"{{locationId}}\",\n      \"quantityReceived\": \"1.0000\"\n    }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/goods-receipts"
+      }
+    },
+    {
+      "name": "13 Create purchase order",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnPoKey', `grn-po-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.environment.set('purchaseOrderId', body.id);",
+              "pm.environment.set('purchaseOrderLineId', body.lines[0].id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{grnPoKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"supplierId\": \"{{supplierId}}\",\n  \"lines\": [\n    { \"productId\": \"{{productId}}\", \"orderedQty\": \"10.0000\" }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/purchase-orders"
+      }
+    },
+    {
+      "name": "14 Submit purchase order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "pm.test('ordered', () => pm.expect(pm.response.json().status).to.eql('ORDERED'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/purchase-orders/{{purchaseOrderId}}/submit"
+      }
+    },
+    {
+      "name": "15 Create goods receipt",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnIdempotencyKey', `grn-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.environment.set('goodsReceiptId', body.id);",
+              "pm.test('number', () => pm.expect(body.number).to.match(/^GRN-\\d{6,}$/));",
+              "pm.test('partially received', () => pm.expect(body.purchaseOrderStatus).to.eql('PARTIALLY_RECEIVED'));",
+              "pm.test('quantity', () => pm.expect(body.lines[0].quantityReceived).to.eql('4.0000'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{grnIdempotencyKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"purchaseOrderId\": \"{{purchaseOrderId}}\",\n  \"lines\": [\n    {\n      \"purchaseOrderLineId\": \"{{purchaseOrderLineId}}\",\n      \"locationId\": \"{{locationId}}\",\n      \"quantityReceived\": \"4.0000\"\n    }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/goods-receipts"
+      }
+    },
+    {
+      "name": "16 Replay goods receipt",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('same id', () => pm.expect(pm.response.json().id).to.eql(pm.environment.get('goodsReceiptId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{grnIdempotencyKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"purchaseOrderId\": \"{{purchaseOrderId}}\",\n  \"lines\": [\n    {\n      \"purchaseOrderLineId\": \"{{purchaseOrderLineId}}\",\n      \"locationId\": \"{{locationId}}\",\n      \"quantityReceived\": \"9.0000\"\n    }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/goods-receipts"
+      }
+    },
+    {
+      "name": "17 Get goods receipt",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('has lines', () => pm.expect(pm.response.json().lines).to.have.lengthOf(1));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/goods-receipts/{{goodsReceiptId}}"
+      }
+    },
+    {
+      "name": "18 List goods receipts",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('page', () => pm.expect(body.meta.page).to.eql(1));",
+              "pm.test('includes the receipt', () => pm.expect(body.data.some((row) => row.id === pm.environment.get('goodsReceiptId'))).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/goods-receipts?purchaseOrderId={{purchaseOrderId}}"
+      }
+    },
+    {
+      "name": "19 Over-receipt is rejected",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('grnOverKey', `grn-over-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 409', () => pm.response.to.have.status(409));",
+              "pm.test('over receipt', () => pm.expect(pm.response.json().code).to.eql('INBOUND_OVER_RECEIPT'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{grnOverKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"purchaseOrderId\": \"{{purchaseOrderId}}\",\n  \"lines\": [\n    {\n      \"purchaseOrderLineId\": \"{{purchaseOrderLineId}}\",\n      \"locationId\": \"{{locationId}}\",\n      \"quantityReceived\": \"9.0000\"\n    }\n  ]\n}"
+        },
+        "url": "{{baseUrl}}/goods-receipts"
+      }
+    },
+    {
+      "name": "20 Cancel after a goods receipt is rejected",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 409', () => pm.response.to.have.status(409));",
+              "pm.test('invalid transition', () => pm.expect(pm.response.json().code).to.eql('INBOUND_INVALID_TRANSITION'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/purchase-orders/{{purchaseOrderId}}/cancel"
+      }
+    }
+  ]
+}
