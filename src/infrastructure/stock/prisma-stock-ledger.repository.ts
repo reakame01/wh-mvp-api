@@ -129,7 +129,10 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
         const nextOnHandScaled =
           parseDecimalStringToScaled(balance.on_hand.toFixed(4)) +
           parseDecimalStringToScaled(input.quantityDelta);
-        if (nextOnHandScaled < 0n) {
+        const reservedScaled = parseDecimalStringToScaled(
+          balance.reserved.toFixed(4),
+        );
+        if (nextOnHandScaled < reservedScaled) {
           // Rollback any INSERT … ON CONFLICT balance row from this txn.
           throw new InsufficientStockTxnError();
         }

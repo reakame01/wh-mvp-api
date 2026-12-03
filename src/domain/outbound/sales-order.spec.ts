@@ -1,5 +1,9 @@
 import { OutboundInvalidTransitionError } from './outbound.errors';
-import { nextStatusOnCancel, nextStatusOnConfirm } from './sales-order';
+import {
+  nextStatusOnAllocate,
+  nextStatusOnCancel,
+  nextStatusOnConfirm,
+} from './sales-order';
 
 describe('sales order state machine', () => {
   it('confirms only from DRAFT to CONFIRMED', () => {
@@ -22,10 +26,30 @@ describe('sales order state machine', () => {
     expect(nextStatusOnCancel(status)).toBe('CANCELLED');
   });
 
-  it.each(['ALLOCATED', 'PICKED', 'SHIPPED', 'CANCELLED'] as const)(
+  it.each(['ALLOCATED', 'PICKED'] as const)(
+    'cancels from %s so the reservation can be released',
+    (status) => {
+      expect(nextStatusOnCancel(status)).toBe('CANCELLED');
+    },
+  );
+
+  it.each(['SHIPPED', 'CANCELLED'] as const)(
     'rejects cancel from %s',
     (status) => {
       expect(() => nextStatusOnCancel(status)).toThrow(
+        OutboundInvalidTransitionError,
+      );
+    },
+  );
+
+  it('allocates only from CONFIRMED to ALLOCATED', () => {
+    expect(nextStatusOnAllocate('CONFIRMED')).toBe('ALLOCATED');
+  });
+
+  it.each(['DRAFT', 'ALLOCATED', 'PICKED', 'SHIPPED', 'CANCELLED'] as const)(
+    'rejects allocate from %s',
+    (status) => {
+      expect(() => nextStatusOnAllocate(status)).toThrow(
         OutboundInvalidTransitionError,
       );
     },

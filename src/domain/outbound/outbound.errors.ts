@@ -14,6 +14,15 @@ export class OutboundInvalidInputError extends OutboundError {
   }
 }
 
+export class OutboundInsufficientStockError extends OutboundError {
+  constructor() {
+    super(
+      'OUTBOUND_INSUFFICIENT_STOCK',
+      'Available stock cannot cover every sales order line',
+    );
+  }
+}
+
 export class OutboundInvalidTransitionError extends OutboundError {
   constructor(message = 'Sales order transition is not allowed') {
     super('OUTBOUND_INVALID_TRANSITION', message);
