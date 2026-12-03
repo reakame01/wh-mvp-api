@@ -475,13 +475,80 @@ describe('outbound schema constraints (integration)', () => {
   });
 
   it('stores one negative ISSUE movement and still blocks updates and deletes', async () => {
-    const legacy = await prisma.stockMovement.count({
-      where: {
-        type: { in: ['ADJUSTMENT', 'RECEIPT'] },
-        stockAllocationId: null,
+    const adjustment = await prisma.stockMovement.create({
+      data: {
+        productId,
+        locationId,
+        type: 'ADJUSTMENT',
+        quantityDelta: new Prisma.Decimal('1'),
+        reasonCode: 'FOUND',
+        createdByUserId: userId,
+        idempotencyKey: `${runId}-adjustment-ok`,
       },
     });
-    expect(legacy).toBeGreaterThan(0);
+    expect(adjustment.type).toBe('ADJUSTMENT');
+    expect(adjustment.reasonCode).toBe('FOUND');
+    expect(adjustment.goodsReceiptLineId).toBeNull();
+    expect(adjustment.stockAllocationId).toBeNull();
+
+    const supplier = await prisma.supplier.create({
+      data: {
+        code: `SUP2-${runId}`.slice(0, 32),
+        name: 'Receipt Proof Supplier',
+      },
+    });
+    const purchaseOrder = await prisma.purchaseOrder.create({
+      data: {
+        number: `PO-OK-${runId}`,
+        supplierId: supplier.id,
+        status: 'ORDERED',
+        createdByUserId: userId,
+        idempotencyKey: `${runId}-po-ok`,
+        lines: {
+          create: {
+            lineNumber: 1,
+            productId,
+            orderedQty: new Prisma.Decimal('1'),
+            receivedQty: new Prisma.Decimal('0'),
+          },
+        },
+      },
+      include: { lines: true },
+    });
+    const receipt = await prisma.goodsReceipt.create({
+      data: {
+        number: `GRN-OK-${runId}`,
+        purchaseOrderId: purchaseOrder.id,
+        createdByUserId: userId,
+        idempotencyKey: `${runId}-grn-ok`,
+        lines: {
+          create: {
+            lineNumber: 1,
+            purchaseOrderLineId: purchaseOrder.lines[0].id,
+            locationId,
+            quantityReceived: new Prisma.Decimal('1'),
+          },
+        },
+      },
+      include: { lines: true },
+    });
+    const receiptMovement = await prisma.stockMovement.create({
+      data: {
+        productId,
+        locationId,
+        type: 'RECEIPT',
+        quantityDelta: new Prisma.Decimal('1'),
+        reasonCode: null,
+        createdByUserId: userId,
+        idempotencyKey: `${runId}-receipt-ok`,
+        goodsReceiptLineId: receipt.lines[0].id,
+      },
+    });
+    expect(receiptMovement.type).toBe('RECEIPT');
+    expect(receiptMovement.quantityDelta.toFixed(4)).toBe('1.0000');
+    expect(receiptMovement.reasonCode).toBeNull();
+    expect(receiptMovement.goodsReceiptLineId).toBe(receipt.lines[0].id);
+    expect(receiptMovement.stockAllocationId).toBeNull();
 
     const movement = await prisma.stockMovement.create({
       data: {
@@ -605,17 +672,60 @@ describe('outbound schema constraints (integration)', () => {
       }),
     ).rejects.toThrow(/stock_movements_type_shape_check/);
 
+    const issueOrder = await prisma.salesOrder.create({
+      data: {
+        number: `SO-ISSUE-${runId}`,
+        customerId,
+        warehouseId,
+        status: 'ALLOCATED',
+        createdByUserId: userId,
+        idempotencyKey: `${runId}-so-issue`,
+        lines: {
+          create: {
+            lineNumber: 1,
+            productId,
+            orderedQty: new Prisma.Decimal('1'),
+          },
+        },
+      },
+      include: { lines: true },
+    });
+    const issueAllocation = await prisma.stockAllocation.create({
+      data: {
+        salesOrderId: issueOrder.id,
+        salesOrderLineId: issueOrder.lines[0].id,
+        productId,
+        locationId: spareLocationId,
+        quantity: new Prisma.Decimal('1'),
+        status: 'ACTIVE',
+        createdByUserId: userId,
+      },
+    });
+    const firstIssue = await prisma.stockMovement.create({
+      data: {
+        productId,
+        locationId: spareLocationId,
+        type: 'ISSUE',
+        quantityDelta: new Prisma.Decimal('-1'),
+        reasonCode: null,
+        createdByUserId: userId,
+        idempotencyKey: `${runId}-issue-first`,
+        stockAllocationId: issueAllocation.id,
+      },
+    });
+    expect(firstIssue.stockAllocationId).toBe(issueAllocation.id);
+
     await expect(
       prisma.stockMovement.create({
         data: {
           productId,
-          locationId,
+          locationId: spareLocationId,
           type: 'ISSUE',
-          quantityDelta: new Prisma.Decimal('-2'),
+          quantityDelta: new Prisma.Decimal('-1'),
           reasonCode: null,
           createdByUserId: userId,
           idempotencyKey: `${runId}-issue-again`,
-          stockAllocationId: allocationId,
+          stockAllocationId: issueAllocation.id,
         },
       }),
     ).rejects.toThrow(/`stock_allocation_id`/);
