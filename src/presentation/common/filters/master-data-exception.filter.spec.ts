@@ -1,6 +1,8 @@
 import { ArgumentsHost, HttpStatus } from '@nestjs/common';
 import {
   CategoryHasActiveProductsError,
+  CustomerCodeTakenError,
+  CustomerNotFoundError,
   MasterDataError,
   ProductSkuTakenError,
   WarehouseNotFoundError,
@@ -34,6 +36,21 @@ describe('MasterDataExceptionFilter', () => {
 
     filter.catch(new CategoryHasActiveProductsError(), host);
     expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+  });
+
+  it('maps customer not found to 404 and a taken code to 409', () => {
+    const { host, status, json } = hostWithResponse();
+    filter.catch(new CustomerNotFoundError(), host);
+    expect(status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'CUSTOMER_NOT_FOUND' }),
+    );
+
+    filter.catch(new CustomerCodeTakenError(), host);
+    expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'CUSTOMER_CODE_TAKEN' }),
+    );
   });
 
   it('falls back to 500 for unknown master-data codes', () => {

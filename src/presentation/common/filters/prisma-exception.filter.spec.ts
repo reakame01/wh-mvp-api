@@ -151,6 +151,22 @@ describe('PrismaExceptionFilter', () => {
     );
   });
 
+  it('maps a customer code unique violation to CUSTOMER_CODE_TAKEN', () => {
+    const { host, status, json } = hostWithResponse();
+    filter.catch(
+      new Prisma.PrismaClientKnownRequestError('Unique', {
+        code: 'P2002',
+        clientVersion: 'test',
+        meta: { modelName: 'Customer', target: ['code'] },
+      }),
+      host,
+    );
+    expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'CUSTOMER_CODE_TAKEN' }),
+    );
+  });
+
   it('maps warehouse FK P2003 and generic FK / unknown codes', () => {
     const { host, status, json } = hostWithResponse();
     filter.catch(
