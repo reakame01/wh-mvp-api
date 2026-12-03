@@ -1,6 +1,6 @@
 import type { AdjustmentReasonCode } from './adjustment-reason';
 
-export type StockMovementType = 'ADJUSTMENT' | 'RECEIPT';
+export type StockMovementType = 'ADJUSTMENT' | 'RECEIPT' | 'ISSUE';
 
 export type StockMovement = {
   id: string;
@@ -13,6 +13,8 @@ export type StockMovement = {
   note: string | null;
   /** Set for RECEIPT rows. Absent on adjustment fixtures that predate receipts. */
   goodsReceiptLineId?: string | null;
+  /** Set for ISSUE rows. Absent on movements that predate outbound shipments. */
+  stockAllocationId?: string | null;
   createdByUserId: string;
   idempotencyKey: string;
   createdAt: Date;

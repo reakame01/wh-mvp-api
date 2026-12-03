@@ -23,6 +23,11 @@ const PERMISSION_DESCRIPTIONS: Record<(typeof PERMISSION_CODES)[number], string>
     'stock:write': 'Record stock adjustments',
     'inbound:read': 'Read purchase orders and goods receipts',
     'inbound:write': 'Create purchase orders and goods receipts',
+    'customers:read': 'Read customers',
+    'customers:write': 'Create and update customers',
+    'outbound:read': 'Read sales orders',
+    'outbound:write': 'Create, confirm, allocate, and cancel sales orders',
+    'outbound:fulfil': 'Pick and ship sales orders',
   };
 
 function toPrismaRole(role: string): Role {
