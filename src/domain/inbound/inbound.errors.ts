@@ -41,6 +41,42 @@ export class ProductInactiveForInboundError extends InboundError {
   }
 }
 
+export class InboundOverReceiptError extends InboundError {
+  constructor() {
+    super(
+      'INBOUND_OVER_RECEIPT',
+      'Quantity received exceeds the remaining quantity on the purchase order line',
+    );
+  }
+}
+
+export class PurchaseOrderLineNotFoundError extends InboundError {
+  constructor() {
+    super(
+      'PURCHASE_ORDER_LINE_NOT_FOUND',
+      'Purchase order line not found on this purchase order',
+    );
+  }
+}
+
+export class GoodsReceiptNotFoundError extends InboundError {
+  constructor() {
+    super('GOODS_RECEIPT_NOT_FOUND', 'Goods receipt not found');
+  }
+}
+
+export class LocationInactiveForReceiptError extends InboundError {
+  constructor() {
+    super('LOCATION_INACTIVE', 'Cannot receive into an inactive location');
+  }
+}
+
+export class ProductInactiveForReceiptError extends InboundError {
+  constructor() {
+    super('PRODUCT_INACTIVE', 'Cannot receive an inactive product');
+  }
+}
+
 export class InboundConcurrencyConflictError extends InboundError {
   constructor() {
     super(
