@@ -52,6 +52,40 @@ describe('permission matrix (seed rules)', () => {
     ]);
   });
 
+  it('grants customers:read to all roles and customers:write to Manager+Admin', () => {
+    expect(rolesForPermission('customers:read')).toEqual([
+      Role.Viewer,
+      Role.Staff,
+      Role.Manager,
+      Role.Admin,
+    ]);
+    expect(rolesForPermission('customers:write')).toEqual([
+      Role.Manager,
+      Role.Admin,
+    ]);
+  });
+
+  it('grants outbound:read to all roles and outbound:write to Manager+Admin', () => {
+    expect(rolesForPermission('outbound:read')).toEqual([
+      Role.Viewer,
+      Role.Staff,
+      Role.Manager,
+      Role.Admin,
+    ]);
+    expect(rolesForPermission('outbound:write')).toEqual([
+      Role.Manager,
+      Role.Admin,
+    ]);
+  });
+
+  it('grants outbound:fulfil to Staff, Manager, and Admin but not Viewer', () => {
+    expect(rolesForPermission('outbound:fulfil')).toEqual([
+      Role.Staff,
+      Role.Manager,
+      Role.Admin,
+    ]);
+  });
+
   it('does not give Viewer any write permission', () => {
     const viewerWrites = buildRolePermissionPairs().filter(
       (p) => p.role === Role.Viewer && p.code.endsWith(':write'),
