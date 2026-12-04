@@ -7,6 +7,7 @@ import { InboundExceptionFilter } from './presentation/common/filters/inbound-ex
 import { MasterDataExceptionFilter } from './presentation/common/filters/master-data-exception.filter';
 import { OutboundExceptionFilter } from './presentation/common/filters/outbound-exception.filter';
 import { PrismaExceptionFilter } from './presentation/common/filters/prisma-exception.filter';
+import { TransferExceptionFilter } from './presentation/common/filters/transfer-exception.filter';
 import { StockExceptionFilter } from './presentation/common/filters/stock-exception.filter';
 
 async function bootstrap(): Promise<void> {
@@ -24,6 +25,7 @@ async function bootstrap(): Promise<void> {
     new StockExceptionFilter(),
     new InboundExceptionFilter(),
     new OutboundExceptionFilter(),
+    new TransferExceptionFilter(),
     new PrismaExceptionFilter(),
   );
   const config = app.get(ConfigService);

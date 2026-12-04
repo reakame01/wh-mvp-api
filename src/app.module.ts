@@ -7,6 +7,7 @@ import { InboundModule } from './presentation/inbound/inbound.module';
 import { MasterDataModule } from './presentation/master-data/master-data.module';
 import { OutboundModule } from './presentation/outbound/outbound.module';
 import { StockModule } from './presentation/stock/stock.module';
+import { TransferModule } from './presentation/transfer/transfer.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { StockModule } from './presentation/stock/stock.module';
     StockModule,
     InboundModule,
     OutboundModule,
+    TransferModule,
   ],
 })
 export class AppModule {}
