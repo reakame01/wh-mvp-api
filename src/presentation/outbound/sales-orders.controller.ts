@@ -17,6 +17,8 @@ import { CreateSalesOrderUseCase } from '../../application/outbound/create-sales
 import { GetPickListUseCase } from '../../application/outbound/get-pick-list.use-case';
 import { GetSalesOrderUseCase } from '../../application/outbound/get-sales-order.use-case';
 import { ListSalesOrdersUseCase } from '../../application/outbound/list-sales-orders.use-case';
+import { PickSalesOrderUseCase } from '../../application/outbound/pick-sales-order.use-case';
+import { ShipSalesOrderUseCase } from '../../application/outbound/ship-sales-order.use-case';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -32,6 +34,8 @@ export class SalesOrdersController {
     private readonly createSalesOrder: CreateSalesOrderUseCase,
     private readonly confirmSalesOrder: ConfirmSalesOrderUseCase,
     private readonly allocateSalesOrder: AllocateSalesOrderUseCase,
+    private readonly pickSalesOrder: PickSalesOrderUseCase,
+    private readonly shipSalesOrder: ShipSalesOrderUseCase,
     private readonly cancelSalesOrder: CancelSalesOrderUseCase,
     private readonly listSalesOrders: ListSalesOrdersUseCase,
     private readonly getSalesOrder: GetSalesOrderUseCase,
@@ -68,6 +72,18 @@ export class SalesOrdersController {
   @RequirePermissions('outbound:write')
   allocate(@Param('id') id: string, @CurrentUser() user: RequestUser) {
     return this.allocateSalesOrder.execute(id, user.userId);
+  }
+
+  @Post(':id/pick')
+  @RequirePermissions('outbound:fulfil')
+  pick(@Param('id') id: string) {
+    return this.pickSalesOrder.execute(id);
+  }
+
+  @Post(':id/ship')
+  @RequirePermissions('outbound:fulfil')
+  ship(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.shipSalesOrder.execute(id, user.userId);
   }
 
   @Post(':id/cancel')

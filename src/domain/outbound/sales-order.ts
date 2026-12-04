@@ -53,6 +53,14 @@ export type SalesOrderWithAllocations = SalesOrder & {
   allocations: SalesOrderAllocation[];
 };
 
+export type ShippedAllocation = SalesOrderAllocation & {
+  movementId: string;
+};
+
+export type SalesOrderShipment = SalesOrder & {
+  allocations: ShippedAllocation[];
+};
+
 export type PickListItem = {
   allocationId: string;
   lineNumber: number;
@@ -93,4 +101,18 @@ export function nextStatusOnAllocate(status: SalesOrderStatus): 'ALLOCATED' {
     throw new OutboundInvalidTransitionError();
   }
   return 'ALLOCATED';
+}
+
+export function nextStatusOnPick(status: SalesOrderStatus): 'PICKED' {
+  if (status !== 'ALLOCATED') {
+    throw new OutboundInvalidTransitionError();
+  }
+  return 'PICKED';
+}
+
+export function nextStatusOnShip(status: SalesOrderStatus): 'SHIPPED' {
+  if (status !== 'PICKED') {
+    throw new OutboundInvalidTransitionError();
+  }
+  return 'SHIPPED';
 }

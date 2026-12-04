@@ -6,6 +6,8 @@ import { CreateSalesOrderUseCase } from '../../application/outbound/create-sales
 import { GetPickListUseCase } from '../../application/outbound/get-pick-list.use-case';
 import { GetSalesOrderUseCase } from '../../application/outbound/get-sales-order.use-case';
 import { ListSalesOrdersUseCase } from '../../application/outbound/list-sales-orders.use-case';
+import { PickSalesOrderUseCase } from '../../application/outbound/pick-sales-order.use-case';
+import { ShipSalesOrderUseCase } from '../../application/outbound/ship-sales-order.use-case';
 import { SALES_ORDER_REPOSITORY } from '../../application/outbound/ports/sales-order.repository.port';
 import { PrismaSalesOrderRepository } from '../../infrastructure/outbound/prisma-sales-order.repository';
 import { AuthModule } from '../auth/auth.module';
@@ -18,6 +20,8 @@ import { SalesOrdersController } from './sales-orders.controller';
     CreateSalesOrderUseCase,
     ConfirmSalesOrderUseCase,
     AllocateSalesOrderUseCase,
+    PickSalesOrderUseCase,
+    ShipSalesOrderUseCase,
     CancelSalesOrderUseCase,
     GetSalesOrderUseCase,
     GetPickListUseCase,

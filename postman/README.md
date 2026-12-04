@@ -13,6 +13,7 @@ Files for manual runs in Postman Desktop and for CI (Jenkins Postman CLI).
 | Collection **Warehouse MVP — Customers** | import `Warehouse MVP — Customers.postman_collection.json` (Cloud sync optional) |
 | Collection **Warehouse MVP — Sales Orders** | import `Warehouse MVP — Sales Orders.postman_collection.json` (Cloud sync optional) |
 | Collection **Warehouse MVP — SO Allocation** | import `Warehouse MVP — SO Allocation.postman_collection.json` (Cloud sync optional) |
+| Collection **Warehouse MVP — SO Pick & Ship** | import `Warehouse MVP — SO Pick & Ship.postman_collection.json` (Cloud sync optional) |
 | Collection **Warehouse MVP — Stock Adjustments** | `5006774-d687351b-7829-4fd0-9cfd-125e00f0a4f5` |
 | Collection **Warehouse MVP — Stock Read APIs** | `5006774-5c35ec5d-4fa6-42b6-a488-9fb87889f4fe` |
 | Environment **Local (localhost:3000)** | `5006774-8bbc867c-e099-4fd4-8bd7-a68c24db19a5` |
@@ -32,6 +33,7 @@ Files for manual runs in Postman Desktop and for CI (Jenkins Postman CLI).
 | `Warehouse MVP — Customers.postman_collection.json` | Customer create, list, get, deactivate, and staff 403 smoke (repo mirror) |
 | `Warehouse MVP — Sales Orders.postman_collection.json` | Sales order create, replay, confirm, cancel, list, get, and staff 403 smoke (repo mirror) |
 | `Warehouse MVP — SO Allocation.postman_collection.json` | Allocate, pick list, release on cancel, reserved adjustment, and staff 403 smoke (repo mirror) |
+| `Warehouse MVP — SO Pick & Ship.postman_collection.json` | Pick, ship with ISSUE, viewer 403, and cancel-after-ship smoke (repo mirror) |
 | `warehouse-stock-adjustments.postman_collection.json` | Stock adjustment + idempotency smoke (repo mirror) |
 | `warehouse-stock-read.postman_collection.json` | Stock balances + movements read smoke (repo mirror) |
 | `local.postman_environment.json` | Local env (`baseUrl`, admin creds) |

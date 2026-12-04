@@ -3,6 +3,8 @@ import {
   nextStatusOnAllocate,
   nextStatusOnCancel,
   nextStatusOnConfirm,
+  nextStatusOnPick,
+  nextStatusOnShip,
 } from './sales-order';
 
 describe('sales order state machine', () => {
@@ -50,6 +52,32 @@ describe('sales order state machine', () => {
     'rejects allocate from %s',
     (status) => {
       expect(() => nextStatusOnAllocate(status)).toThrow(
+        OutboundInvalidTransitionError,
+      );
+    },
+  );
+
+  it('picks only from ALLOCATED to PICKED', () => {
+    expect(nextStatusOnPick('ALLOCATED')).toBe('PICKED');
+  });
+
+  it.each(['DRAFT', 'CONFIRMED', 'PICKED', 'SHIPPED', 'CANCELLED'] as const)(
+    'rejects pick from %s',
+    (status) => {
+      expect(() => nextStatusOnPick(status)).toThrow(
+        OutboundInvalidTransitionError,
+      );
+    },
+  );
+
+  it('ships only from PICKED to SHIPPED', () => {
+    expect(nextStatusOnShip('PICKED')).toBe('SHIPPED');
+  });
+
+  it.each(['DRAFT', 'CONFIRMED', 'ALLOCATED', 'SHIPPED', 'CANCELLED'] as const)(
+    'rejects ship from %s',
+    (status) => {
+      expect(() => nextStatusOnShip(status)).toThrow(
         OutboundInvalidTransitionError,
       );
     },

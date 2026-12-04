@@ -2,6 +2,7 @@ import type {
   PickList,
   SalesOrder,
   SalesOrderHeader,
+  SalesOrderShipment,
   SalesOrderStatus,
   SalesOrderWithAllocations,
 } from '../../../domain/outbound/sales-order';
@@ -90,4 +91,11 @@ export interface SalesOrderAllocationPort {
 
 export interface SalesOrderPickListPort {
   findPickList(id: string): Promise<PickList | null>;
+}
+
+/** Separate from the earlier ports so existing mocks stay valid. */
+export interface SalesOrderFulfilmentPort {
+  findById(id: string): Promise<SalesOrder | null>;
+  pickIfAllocated(id: string): Promise<SalesOrder | null>;
+  shipIfPicked(id: string, userId: string): Promise<SalesOrderShipment | null>;
 }

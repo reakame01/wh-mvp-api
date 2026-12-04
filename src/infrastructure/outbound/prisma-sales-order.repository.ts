@@ -10,6 +10,7 @@ import {
   CreateSalesOrderPersistResult,
   ConfirmResult,
   SalesOrderAllocationPort,
+  SalesOrderFulfilmentPort,
   SalesOrderListQuery,
   SalesOrderPickListPort,
   SalesOrderQueryPort,
@@ -25,6 +26,8 @@ import type {
   SalesOrderAllocation,
   SalesOrderHeader,
   SalesOrderLine,
+  SalesOrderShipment,
+  ShippedAllocation,
 } from '../../domain/outbound/sales-order';
 import { availableQuantity } from '../../domain/stock/stock-balance';
 import { PrismaService } from '../prisma/prisma.service';
@@ -51,7 +54,8 @@ export class PrismaSalesOrderRepository
     SalesOrderTransitionPort,
     SalesOrderQueryPort,
     SalesOrderAllocationPort,
-    SalesOrderPickListPort
+    SalesOrderPickListPort,
+    SalesOrderFulfilmentPort
 {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -159,6 +163,82 @@ export class PrismaSalesOrderRepository
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
       return mapOrder(updated);
+    });
+  }
+
+  async pickIfAllocated(id: string): Promise<SalesOrder | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const status = await lockStatus(tx, id);
+      if (status !== 'ALLOCATED') {
+        return null;
+      }
+      const updated = await tx.salesOrder.update({
+        where: { id },
+        data: { status: 'PICKED' },
+        include: { lines: { orderBy: { lineNumber: 'asc' } } },
+      });
+      return mapOrder(updated);
+    });
+  }
+
+  async shipIfPicked(
+    id: string,
+    userId: string,
+  ): Promise<SalesOrderShipment | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const status = await lockStatus(tx, id);
+      // Status is decided before any write, so a miss can return.
+      if (status !== 'PICKED') {
+        return null;
+      }
+      const allocations = await tx.stockAllocation.findMany({
+        where: { salesOrderId: id, status: 'ACTIVE' },
+        include: { location: true, salesOrderLine: true },
+      });
+      // Same lock order as allocate and release: header, then balances.
+      await lockAllocationBalances(tx, allocations);
+      const closedAt = new Date();
+      const shipped: ShippedAllocation[] = [];
+      for (const allocation of [...allocations].sort(compareAllocationRows)) {
+        const movement = await tx.stockMovement.create({
+          data: {
+            productId: allocation.productId,
+            locationId: allocation.locationId,
+            type: 'ISSUE',
+            quantityDelta: allocation.quantity.negated(),
+            createdByUserId: userId,
+            idempotencyKey: `ship:${allocation.id}`,
+            stockAllocationId: allocation.id,
+          },
+        });
+        await tx.stockBalance.update({
+          where: {
+            productId_locationId: {
+              productId: allocation.productId,
+              locationId: allocation.locationId,
+            },
+          },
+          data: {
+            onHand: { decrement: allocation.quantity },
+            reserved: { decrement: allocation.quantity },
+          },
+        });
+        await tx.stockAllocation.update({
+          where: { id: allocation.id },
+          data: { status: 'CONSUMED', closedAt },
+        });
+        shipped.push({
+          ...mapAllocation(allocation),
+          status: 'CONSUMED',
+          movementId: movement.id,
+        });
+      }
+      const updated = await tx.salesOrder.update({
+        where: { id },
+        data: { status: 'SHIPPED' },
+        include: { lines: { orderBy: { lineNumber: 'asc' } } },
+      });
+      return { ...mapOrder(updated), allocations: shipped };
     });
   }
 
@@ -495,16 +575,10 @@ function compareCodeThenId(
   return 0;
 }
 
-async function releaseActiveAllocations(
+async function lockAllocationBalances(
   tx: Prisma.TransactionClient,
-  salesOrderId: string,
+  allocations: Array<{ productId: string; locationId: string }>,
 ): Promise<void> {
-  const allocations = await tx.stockAllocation.findMany({
-    where: { salesOrderId, status: 'ACTIVE' },
-  });
-  if (allocations.length === 0) {
-    return;
-  }
   const keys = [
     ...new Map(
       allocations.map((allocation) => [
@@ -521,6 +595,9 @@ async function releaseActiveAllocations(
     }
     return left.productId < right.productId ? -1 : 1;
   });
+  if (keys.length === 0) {
+    return;
+  }
   const tuples = Prisma.join(
     keys.map((key) => Prisma.sql`(${key.productId}, ${key.locationId})`),
   );
@@ -531,6 +608,19 @@ async function releaseActiveAllocations(
     ORDER BY product_id, location_id
     FOR UPDATE
   `;
+}
+
+async function releaseActiveAllocations(
+  tx: Prisma.TransactionClient,
+  salesOrderId: string,
+): Promise<void> {
+  const allocations = await tx.stockAllocation.findMany({
+    where: { salesOrderId, status: 'ACTIVE' },
+  });
+  if (allocations.length === 0) {
+    return;
+  }
+  await lockAllocationBalances(tx, allocations);
   const closedAt = new Date();
   for (const allocation of allocations) {
     await tx.stockBalance.update({
