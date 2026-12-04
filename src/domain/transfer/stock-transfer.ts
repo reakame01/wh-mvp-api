@@ -49,3 +49,21 @@ export function nextStatusOnCancel(status: StockTransferStatus): 'CANCELLED' {
   }
   return 'CANCELLED';
 }
+
+export function nextStatusOnDispatch(
+  status: StockTransferStatus,
+): 'IN_TRANSIT' {
+  if (status !== 'DRAFT') {
+    throw new TransferInvalidTransitionError();
+  }
+  return 'IN_TRANSIT';
+}
+
+export function nextStatusOnReceive(
+  status: StockTransferStatus,
+): 'RECEIVED' {
+  if (status !== 'IN_TRANSIT') {
+    throw new TransferInvalidTransitionError();
+  }
+  return 'RECEIVED';
+}

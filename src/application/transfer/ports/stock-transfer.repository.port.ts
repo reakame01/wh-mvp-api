@@ -68,3 +68,21 @@ export interface StockTransferQueryPort {
     query: StockTransferListQuery,
   ): Promise<{ items: StockTransferHeader[]; total: number }>;
 }
+
+export type DispatchTransferFailure =
+  | 'product_inactive'
+  | 'location_inactive'
+  | 'insufficient';
+
+export type DispatchTransferResult =
+  | { ok: true; transfer: StockTransfer }
+  | { ok: false; reason: DispatchTransferFailure };
+
+export interface StockTransferFulfilmentPort {
+  findById(id: string): Promise<StockTransfer | null>;
+  dispatchIfDraft(
+    id: string,
+    userId: string,
+  ): Promise<DispatchTransferResult | null>;
+  receiveIfInTransit(id: string, userId: string): Promise<StockTransfer | null>;
+}

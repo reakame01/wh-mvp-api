@@ -47,6 +47,15 @@ export class LocationInactiveError extends TransferError {
   }
 }
 
+export class TransferInsufficientStockError extends TransferError {
+  constructor() {
+    super(
+      'TRANSFER_INSUFFICIENT_STOCK',
+      'Available stock cannot cover every transfer line',
+    );
+  }
+}
+
 export class TransferConcurrencyConflictError extends TransferError {
   constructor() {
     super(

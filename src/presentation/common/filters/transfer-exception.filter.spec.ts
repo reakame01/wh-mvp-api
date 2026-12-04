@@ -3,6 +3,7 @@ import {
   LocationInactiveError,
   ProductInactiveError,
   TransferConcurrencyConflictError,
+  TransferInsufficientStockError,
   TransferInvalidInputError,
   TransferInvalidTransitionError,
   TransferNotFoundError,
@@ -43,5 +44,17 @@ describe('TransferExceptionFilter', () => {
         expect.objectContaining({ code: error.code }),
       );
     }
+  });
+
+  it('maps insufficient stock to 409', () => {
+    const error = new TransferInsufficientStockError();
+    const { host, status, json } = hostWithResponse();
+
+    filter.catch(error, host);
+
+    expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'TRANSFER_INSUFFICIENT_STOCK' }),
+    );
   });
 });
