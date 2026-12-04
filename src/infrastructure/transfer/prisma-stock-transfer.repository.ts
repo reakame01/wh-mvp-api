@@ -7,11 +7,15 @@ import {
 import {
   CreateTransferPersistInput,
   CreateTransferPersistResult,
+  DispatchTransferResult,
   StockTransferListQuery,
+  StockTransferFulfilmentPort,
   StockTransferQueryPort,
   StockTransferRepositoryPort,
   StockTransferTransitionPort,
 } from '../../application/transfer/ports/stock-transfer.repository.port';
+import { availableQuantity } from '../../domain/stock/stock-balance';
+import { parseDecimalStringToScaled } from '../../domain/stock/quantity';
 import { TransferConcurrencyConflictError } from '../../domain/transfer/transfer.errors';
 import type {
   StockTransfer,
@@ -52,7 +56,8 @@ export class PrismaStockTransferRepository
   implements
     StockTransferRepositoryPort,
     StockTransferTransitionPort,
-    StockTransferQueryPort
+    StockTransferQueryPort,
+    StockTransferFulfilmentPort
 {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -120,6 +125,194 @@ export class PrismaStockTransferRepository
           status: 'CANCELLED',
           cancelledByUserId: userId,
           cancelledAt: new Date(),
+        },
+        include: transferInclude,
+      });
+      return mapTransfer(updated);
+    });
+  }
+
+  async dispatchIfDraft(
+    id: string,
+    userId: string,
+  ): Promise<DispatchTransferResult | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const status = await lockStatus(tx, id);
+      // Status is decided before any write, so a miss can return.
+      if (status !== 'DRAFT') {
+        return null;
+      }
+      const transfer = await tx.stockTransfer.findUnique({
+        where: { id },
+        include: transferInclude,
+      });
+      if (!transfer) {
+        return null;
+      }
+
+      const productIds = [
+        ...new Set(transfer.lines.map((line) => line.productId)),
+      ];
+      const products = await tx.product.findMany({
+        where: { id: { in: productIds } },
+      });
+      if (
+        products.length !== productIds.length ||
+        products.some((product) => !product.isActive)
+      ) {
+        return { ok: false, reason: 'product_inactive' };
+      }
+
+      const locationIds = [
+        ...new Set(transfer.lines.map((line) => line.fromLocationId)),
+      ];
+      const locations = await tx.location.findMany({
+        where: { id: { in: locationIds } },
+      });
+      if (
+        locations.length !== locationIds.length ||
+        locations.some((location) => !location.isActive)
+      ) {
+        return { ok: false, reason: 'location_inactive' };
+      }
+
+      // Header is already locked. Balances follow in (product_id, location_id)
+      // order, the same order as allocate and ship, so the locks cannot cycle.
+      const locked = await lockBalances(
+        tx,
+        transfer.lines.map((line) => ({
+          productId: line.productId,
+          locationId: line.fromLocationId,
+        })),
+      );
+      const available = new Map<string, bigint>();
+      for (const row of locked) {
+        available.set(
+          pairKey(row.product_id, row.location_id),
+          parseDecimalStringToScaled(
+            availableQuantity(row.on_hand.toFixed(4), row.reserved.toFixed(4)),
+          ),
+        );
+      }
+      for (const line of transfer.lines) {
+        const key = pairKey(line.productId, line.fromLocationId);
+        const left = available.get(key);
+        const needed = parseDecimalStringToScaled(line.quantity.toFixed(4));
+        if (left === undefined || left < needed) {
+          return { ok: false, reason: 'insufficient' };
+        }
+        available.set(key, left - needed);
+      }
+
+      for (const line of transfer.lines) {
+        await tx.stockMovement.create({
+          data: {
+            productId: line.productId,
+            locationId: line.fromLocationId,
+            type: 'TRANSFER_OUT',
+            quantityDelta: line.quantity.negated(),
+            createdByUserId: userId,
+            idempotencyKey: `transfer-out:${line.id}`,
+            stockTransferLineId: line.id,
+          },
+        });
+        await tx.stockBalance.update({
+          where: {
+            productId_locationId: {
+              productId: line.productId,
+              locationId: line.fromLocationId,
+            },
+          },
+          data: { onHand: { decrement: line.quantity } },
+        });
+      }
+
+      const updated = await tx.stockTransfer.update({
+        where: { id },
+        data: {
+          status: 'IN_TRANSIT',
+          dispatchedByUserId: userId,
+          dispatchedAt: new Date(),
+        },
+        include: transferInclude,
+      });
+      return { ok: true, transfer: mapTransfer(updated) };
+    });
+  }
+
+  async receiveIfInTransit(
+    id: string,
+    userId: string,
+  ): Promise<StockTransfer | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const status = await lockStatus(tx, id);
+      if (status !== 'IN_TRANSIT') {
+        return null;
+      }
+      const transfer = await tx.stockTransfer.findUnique({
+        where: { id },
+        include: transferInclude,
+      });
+      if (!transfer) {
+        return null;
+      }
+
+      // Header first, then destination balances in (product_id, location_id)
+      // order. Insert-then-lock matches goods receipt, so a missing bin row
+      // can be created without racing another receiver for the same pair.
+      const destinations = sortedPairs(
+        transfer.lines.map((line) => ({
+          productId: line.productId,
+          locationId: line.toLocationId,
+        })),
+      );
+      for (const pair of destinations) {
+        await tx.$executeRaw`
+          INSERT INTO stock_balances (product_id, location_id, on_hand, reserved, updated_at)
+          VALUES (${pair.productId}, ${pair.locationId}, 0, 0, NOW())
+          ON CONFLICT (product_id, location_id) DO NOTHING
+        `;
+        const locked = await tx.$queryRaw<Array<{ product_id: string }>>`
+          SELECT product_id
+          FROM stock_balances
+          WHERE product_id = ${pair.productId}
+            AND location_id = ${pair.locationId}
+          FOR UPDATE
+        `;
+        if (!locked[0]) {
+          throw new BalanceLockError();
+        }
+      }
+
+      for (const line of transfer.lines) {
+        await tx.stockMovement.create({
+          data: {
+            productId: line.productId,
+            locationId: line.toLocationId,
+            type: 'TRANSFER_IN',
+            quantityDelta: line.quantity,
+            createdByUserId: userId,
+            idempotencyKey: `transfer-in:${line.id}`,
+            stockTransferLineId: line.id,
+          },
+        });
+        await tx.stockBalance.update({
+          where: {
+            productId_locationId: {
+              productId: line.productId,
+              locationId: line.toLocationId,
+            },
+          },
+          data: { onHand: { increment: line.quantity } },
+        });
+      }
+
+      const updated = await tx.stockTransfer.update({
+        where: { id },
+        data: {
+          status: 'RECEIVED',
+          receivedByUserId: userId,
+          receivedAt: new Date(),
         },
         include: transferInclude,
       });
@@ -352,6 +545,63 @@ function uniqueFields(error: unknown): string[] {
 
 function isIdempotencyConflict(error: unknown): boolean {
   return uniqueFields(error).some((field) => field.includes('idempotency'));
+}
+
+class BalanceLockError extends Error {
+  constructor() {
+    super('stock balance row missing after insert');
+    this.name = 'BalanceLockError';
+  }
+}
+
+type BalancePair = { productId: string; locationId: string };
+
+type LockedBalance = {
+  product_id: string;
+  location_id: string;
+  on_hand: Prisma.Decimal;
+  reserved: Prisma.Decimal;
+};
+
+function pairKey(productId: string, locationId: string): string {
+  return `${productId}\0${locationId}`;
+}
+
+function sortedPairs(pairs: BalancePair[]): BalancePair[] {
+  return [
+    ...new Map(
+      pairs.map((pair) => [pairKey(pair.productId, pair.locationId), pair]),
+    ).values(),
+  ].sort((left, right) => {
+    if (left.productId === right.productId) {
+      return left.locationId < right.locationId
+        ? -1
+        : left.locationId > right.locationId
+          ? 1
+          : 0;
+    }
+    return left.productId < right.productId ? -1 : 1;
+  });
+}
+
+async function lockBalances(
+  tx: Prisma.TransactionClient,
+  pairs: BalancePair[],
+): Promise<LockedBalance[]> {
+  const keys = sortedPairs(pairs);
+  if (keys.length === 0) {
+    return [];
+  }
+  const tuples = Prisma.join(
+    keys.map((key) => Prisma.sql`(${key.productId}, ${key.locationId})`),
+  );
+  return tx.$queryRaw<LockedBalance[]>`
+    SELECT product_id, location_id, on_hand, reserved
+    FROM stock_balances
+    WHERE (product_id, location_id) IN (${tuples})
+    ORDER BY product_id, location_id
+    FOR UPDATE
+  `;
 }
 
 function isRetryableConflict(error: unknown): boolean {
