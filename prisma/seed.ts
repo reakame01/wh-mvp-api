@@ -28,6 +28,9 @@ const PERMISSION_DESCRIPTIONS: Record<(typeof PERMISSION_CODES)[number], string>
     'outbound:read': 'Read sales orders',
     'outbound:write': 'Create, confirm, allocate, and cancel sales orders',
     'outbound:fulfil': 'Pick and ship sales orders',
+    'transfer:read': 'Read stock transfers',
+    'transfer:write': 'Create and cancel stock transfers',
+    'transfer:fulfil': 'Dispatch and receive stock transfers',
   };
 
 function toPrismaRole(role: string): Role {
