@@ -86,6 +86,27 @@ describe('permission matrix (seed rules)', () => {
     ]);
   });
 
+  it('grants transfer:read to all roles and transfer:write to Manager+Admin', () => {
+    expect(rolesForPermission('transfer:read')).toEqual([
+      Role.Viewer,
+      Role.Staff,
+      Role.Manager,
+      Role.Admin,
+    ]);
+    expect(rolesForPermission('transfer:write')).toEqual([
+      Role.Manager,
+      Role.Admin,
+    ]);
+  });
+
+  it('grants transfer:fulfil to Staff, Manager, and Admin but not Viewer', () => {
+    expect(rolesForPermission('transfer:fulfil')).toEqual([
+      Role.Staff,
+      Role.Manager,
+      Role.Admin,
+    ]);
+  });
+
   it('does not give Viewer any write permission', () => {
     const viewerWrites = buildRolePermissionPairs().filter(
       (p) => p.role === Role.Viewer && p.code.endsWith(':write'),

@@ -18,6 +18,8 @@ enum StockMovementType {
   ADJUSTMENT
   RECEIPT
   ISSUE
+  TRANSFER_OUT
+  TRANSFER_IN
 }
 
 enum PurchaseOrderStatus {
@@ -41,6 +43,13 @@ enum StockAllocationStatus {
   ACTIVE
   RELEASED
   CONSUMED
+}
+
+enum StockTransferStatus {
+  DRAFT
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
 }
 
 enum AdjustmentReasonCode {
@@ -74,8 +83,12 @@ model User {
   stockMovements   StockMovement[]
   purchaseOrders   PurchaseOrder[]
   goodsReceipts    GoodsReceipt[]
-  salesOrders      SalesOrder[]
-  stockAllocations StockAllocation[]
+  salesOrders             SalesOrder[]
+  stockAllocations        StockAllocation[]
+  transfersCreated        StockTransfer[] @relation("TransferCreatedBy")
+  transfersDispatched     StockTransfer[] @relation("TransferDispatchedBy")
+  transfersReceived       StockTransfer[] @relation("TransferReceivedBy")
+  transfersCancelled      StockTransfer[] @relation("TransferCancelledBy")
 
   @@map("users")
 }
@@ -122,8 +135,10 @@ model Warehouse {
   isActive    Boolean      @default(true) @map("is_active")
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  locations   Location[]
-  salesOrders SalesOrder[]
+  locations         Location[]
+  salesOrders       SalesOrder[]
+  transfersFrom     StockTransfer[] @relation("TransferFromWarehouse")
+  transfersTo       StockTransfer[] @relation("TransferToWarehouse")
 
   @@map("warehouses")
 }
@@ -142,8 +157,10 @@ model Location {
   children          Location[]         @relation("LocationTree")
   stockBalances     StockBalance[]
   stockMovements    StockMovement[]
-  goodsReceiptLines GoodsReceiptLine[]
-  stockAllocations  StockAllocation[]
+  goodsReceiptLines    GoodsReceiptLine[]
+  stockAllocations     StockAllocation[]
+  transferLinesFrom    StockTransferLine[] @relation("TransferLineFromLocation")
+  transferLinesTo      StockTransferLine[] @relation("TransferLineToLocation")
 
   @@unique([warehouseId, code])
   @@index([warehouseId])
@@ -212,6 +229,7 @@ model Product {
   purchaseOrderLines PurchaseOrderLine[]
   salesOrderLines    SalesOrderLine[]
   stockAllocations   StockAllocation[]
+  stockTransferLines StockTransferLine[]
 
   @@index([categoryId])
   @@map("products")
@@ -245,16 +263,19 @@ model StockMovement {
   note               String?
   createdByUserId    String                @map("created_by_user_id")
   idempotencyKey     String                @map("idempotency_key")
-  goodsReceiptLineId String?               @unique @map("goods_receipt_line_id")
-  stockAllocationId  String?               @unique @map("stock_allocation_id")
-  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  product            Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
-  location           Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  createdBy          User                  @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
-  goodsReceiptLine   GoodsReceiptLine?     @relation(fields: [goodsReceiptLineId], references: [id], onDelete: Restrict)
-  stockAllocation    StockAllocation?      @relation(fields: [stockAllocationId], references: [id], onDelete: Restrict)
+  goodsReceiptLineId  String?               @unique @map("goods_receipt_line_id")
+  stockAllocationId   String?               @unique @map("stock_allocation_id")
+  stockTransferLineId String?               @map("stock_transfer_line_id")
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  product             Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  location            Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  createdBy           User                  @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  goodsReceiptLine    GoodsReceiptLine?     @relation(fields: [goodsReceiptLineId], references: [id], onDelete: Restrict)
+  stockAllocation     StockAllocation?      @relation(fields: [stockAllocationId], references: [id], onDelete: Restrict)
+  stockTransferLine   StockTransferLine?    @relation(fields: [stockTransferLineId], references: [id], onDelete: Restrict)
 
   @@unique([createdByUserId, idempotencyKey])
+  @@unique([stockTransferLineId, type])
   @@index([productId])
   @@index([locationId])
   @@index([createdAt])
@@ -399,4 +420,59 @@ model StockAllocation {
   @@index([productId, locationId, status])
   @@index([salesOrderId])
   @@map("stock_allocations")
+}
+
+/// Document that moves stock between bins. Not a ledger row: lines are mutable only by later slices.
+model StockTransfer {
+  id                 String              @id @default(cuid())
+  number             String              @unique
+  fromWarehouseId    String              @map("from_warehouse_id")
+  toWarehouseId      String              @map("to_warehouse_id")
+  status             StockTransferStatus
+  note               String?
+  createdByUserId    String              @map("created_by_user_id")
+  idempotencyKey     String              @map("idempotency_key")
+  dispatchedByUserId String?             @map("dispatched_by_user_id")
+  dispatchedAt       DateTime?           @map("dispatched_at") @db.Timestamptz(3)
+  receivedByUserId   String?             @map("received_by_user_id")
+  receivedAt         DateTime?           @map("received_at") @db.Timestamptz(3)
+  cancelledByUserId  String?             @map("cancelled_by_user_id")
+  cancelledAt        DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  fromWarehouse      Warehouse           @relation("TransferFromWarehouse", fields: [fromWarehouseId], references: [id], onDelete: Restrict)
+  toWarehouse        Warehouse           @relation("TransferToWarehouse", fields: [toWarehouseId], references: [id], onDelete: Restrict)
+  createdBy          User                @relation("TransferCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  dispatchedBy       User?               @relation("TransferDispatchedBy", fields: [dispatchedByUserId], references: [id], onDelete: Restrict)
+  receivedBy         User?               @relation("TransferReceivedBy", fields: [receivedByUserId], references: [id], onDelete: Restrict)
+  cancelledBy        User?               @relation("TransferCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: Restrict)
+  lines              StockTransferLine[]
+
+  @@unique([createdByUserId, idempotencyKey])
+  @@index([fromWarehouseId])
+  @@index([toWarehouseId])
+  @@index([status])
+  @@map("stock_transfers")
+}
+
+model StockTransferLine {
+  id              String          @id @default(cuid())
+  stockTransferId String          @map("stock_transfer_id")
+  lineNumber      Int             @map("line_number")
+  productId       String          @map("product_id")
+  fromLocationId  String          @map("from_location_id")
+  toLocationId    String          @map("to_location_id")
+  quantity        Decimal         @db.Decimal(18, 4)
+  stockTransfer   StockTransfer   @relation(fields: [stockTransferId], references: [id], onDelete: Restrict)
+  product         Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  fromLocation    Location        @relation("TransferLineFromLocation", fields: [fromLocationId], references: [id], onDelete: Restrict)
+  toLocation      Location        @relation("TransferLineToLocation", fields: [toLocationId], references: [id], onDelete: Restrict)
+  stockMovements  StockMovement[]
+
+  @@unique([stockTransferId, lineNumber])
+  @@unique([stockTransferId, productId, fromLocationId])
+  @@index([productId, toLocationId])
+  @@index([fromLocationId])
+  @@index([toLocationId])
+  @@map("stock_transfer_lines")
 }

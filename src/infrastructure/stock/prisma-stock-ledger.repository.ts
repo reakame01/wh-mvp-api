@@ -39,6 +39,7 @@ function mapMovement(row: PrismaStockMovement): StockMovement {
     note: row.note,
     goodsReceiptLineId: row.goodsReceiptLineId,
     stockAllocationId: row.stockAllocationId,
+    stockTransferLineId: row.stockTransferLineId,
     createdByUserId: row.createdByUserId,
     idempotencyKey: row.idempotencyKey,
     createdAt: row.createdAt,
