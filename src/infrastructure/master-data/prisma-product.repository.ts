@@ -16,9 +16,38 @@ import {
   ProductUpdateInput,
 } from '../../application/master-data/ports/product.repository.port';
 import { writeAudit } from '../audit/write-audit';
+import { productDeactivationBlock } from '../../domain/master-data/deactivation-guard';
 import { Product } from '../../domain/master-data/product';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  readOpenPurchaseOrders,
+  readProductHold,
+} from './deactivation-hold.queries';
 import { PRODUCT_SORT_FIELDS, parseSort } from './sort';
+
+async function lockProduct(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<{ isActive: boolean } | null> {
+  const rows = await tx.$queryRaw<Array<{ is_active: boolean }>>`
+    SELECT is_active FROM products WHERE id = ${id} FOR UPDATE
+  `;
+  const row = rows[0];
+  return row ? { isActive: row.is_active } : null;
+}
+
+async function rejectDeactivationWhenBlocked(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<void> {
+  const block = productDeactivationBlock(
+    await readProductHold(tx, id),
+    await readOpenPurchaseOrders(tx, id),
+  );
+  if (block) {
+    throw block;
+  }
+}
 
 function mapProduct(row: PrismaProduct): Product {
   return {
@@ -132,12 +161,16 @@ export class PrismaProductRepository implements ProductRepositoryPort {
     actor: AuditActor,
   ): Promise<Product | null> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`
-        SELECT id FROM products WHERE id = ${id} FOR UPDATE
-      `;
+      const locked = await lockProduct(tx, id);
+      if (!locked) {
+        return null;
+      }
       const before = await tx.product.findUnique({ where: { id } });
       if (!before) {
         return null;
+      }
+      if (input.isActive === false && locked.isActive) {
+        await rejectDeactivationWhenBlocked(tx, id);
       }
       const updated = await tx.product.update({
         where: { id },
@@ -198,12 +231,16 @@ export class PrismaProductRepository implements ProductRepositoryPort {
         return { ok: false, reason: 'category_inactive' };
       }
 
-      await tx.$queryRaw`
-        SELECT id FROM products WHERE id = ${id} FOR UPDATE
-      `;
+      const locked = await lockProduct(tx, id);
+      if (!locked) {
+        return { ok: false, reason: 'not_found' };
+      }
       const product = await tx.product.findUnique({ where: { id } });
       if (!product) {
         return { ok: false, reason: 'not_found' };
+      }
+      if (input.isActive === false && locked.isActive) {
+        await rejectDeactivationWhenBlocked(tx, id);
       }
 
       const updated = await tx.product.update({

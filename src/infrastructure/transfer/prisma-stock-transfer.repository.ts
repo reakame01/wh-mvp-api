@@ -33,6 +33,10 @@ import type {
 } from '../../domain/transfer/stock-transfer';
 import { readBalances } from '../audit/read-balances';
 import { writeAudit } from '../audit/write-audit';
+import {
+  lockLocationsForShare,
+  lockProductsForShare,
+} from '../prisma/master-row-locks';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseSort } from '../master-data/sort';
 
@@ -177,9 +181,7 @@ export class PrismaStockTransferRepository
       const productIds = [
         ...new Set(transfer.lines.map((line) => line.productId)),
       ];
-      const products = await tx.product.findMany({
-        where: { id: { in: productIds } },
-      });
+      const products = await lockProductsForShare(tx, productIds);
       if (
         products.length !== productIds.length ||
         products.some((product) => !product.isActive)
@@ -188,11 +190,14 @@ export class PrismaStockTransferRepository
       }
 
       const locationIds = [
-        ...new Set(transfer.lines.map((line) => line.fromLocationId)),
+        ...new Set(
+          transfer.lines.flatMap((line) => [
+            line.fromLocationId,
+            line.toLocationId,
+          ]),
+        ),
       ];
-      const locations = await tx.location.findMany({
-        where: { id: { in: locationIds } },
-      });
+      const locations = await lockLocationsForShare(tx, locationIds);
       if (
         locations.length !== locationIds.length ||
         locations.some((location) => !location.isActive)
@@ -305,6 +310,19 @@ export class PrismaStockTransferRepository
       if (!transfer) {
         return null;
       }
+
+      // Lock, but do not reject, inactive products and destination bins.
+      // In-transit stock must still be able to land (Stage 6 decision 15).
+      // The shared locks make a concurrent deactivation wait and then see
+      // the stock this receive posts.
+      await lockProductsForShare(
+        tx,
+        transfer.lines.map((line) => line.productId),
+      );
+      await lockLocationsForShare(
+        tx,
+        transfer.lines.map((line) => line.toLocationId),
+      );
 
       // Header first, then destination balances in (product_id, location_id)
       // order. Insert-then-lock matches goods receipt, so a missing bin row

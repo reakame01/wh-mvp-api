@@ -94,6 +94,20 @@ Location codes are unique per warehouse. Deactivating a warehouse is blocked whi
 
 SKU and codes are trimmed/uppercased. Product create/activate requires an **active** category.
 
+## Deactivation guard (Stage 7.5)
+
+`PATCH /products/:id` or `PATCH /locations/:id` with `isActive: false` is rejected while the row is still active and still has stock. Other field changes, re-activation, and deactivating a row that is already inactive are unchanged.
+
+| Code | When | `details` |
+|------|------|-----------|
+| `409 PRODUCT_HAS_STOCK` | any balance has `onHand` or `reserved` above zero, or a transfer `IN_TRANSIT` line names the product | `{ onHand, reserved, inTransit }` decimal strings |
+| `409 LOCATION_HAS_STOCK` | same for the bin; in-transit counts only when the bin is the destination | same |
+| `409 PRODUCT_HAS_OPEN_PURCHASE_ORDERS` | a purchase order in `ORDERED` or `PARTIALLY_RECEIVED` still has `receivedQty < orderedQty` for the product, and there is no stock hold | `{ count, purchaseOrderIds }` (at most 10 ids) |
+
+Stock is checked first, so a product with both stock and an open purchase order returns `PRODUCT_HAS_STOCK`. A rejected deactivation writes no audit row. A successful one writes `PRODUCT_UPDATED` or `LOCATION_UPDATED` with `isActive` true → false.
+
+Goods receipts, adjustments, transfer dispatch, transfer receive, and allocation lock the product and bin with `FOR SHARE` and decide `isActive` from that locked read. Dispatch also rejects an inactive destination bin with `409 LOCATION_INACTIVE` (the transfer stays `DRAFT`). Receive still accepts an inactive destination so in-transit stock can land.
+
 ## Stock ledger (Stage 3)
 
 Schema: append-only `stock_movements` + `stock_balances` projection (ADR 0003).

@@ -28,6 +28,9 @@ const STATUS_BY_CODE: Record<string, number> = {
   PRODUCT_NOT_FOUND: HttpStatus.NOT_FOUND,
   PRODUCT_SKU_TAKEN: HttpStatus.CONFLICT,
   PRODUCT_BARCODE_TAKEN: HttpStatus.CONFLICT,
+  PRODUCT_HAS_STOCK: HttpStatus.CONFLICT,
+  LOCATION_HAS_STOCK: HttpStatus.CONFLICT,
+  PRODUCT_HAS_OPEN_PURCHASE_ORDERS: HttpStatus.CONFLICT,
 };
 
 @Catch(MasterDataError)
@@ -40,6 +43,9 @@ export class MasterDataExceptionFilter implements ExceptionFilter {
     response.status(status).json({
       code: exception.code,
       message: exception.message,
+      ...(exception.details !== undefined
+        ? { details: exception.details }
+        : {}),
     });
   }
 }

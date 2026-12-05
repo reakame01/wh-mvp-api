@@ -16,6 +16,7 @@ Files for manual runs in Postman Desktop and for CI (Jenkins Postman CLI).
 | Collection **Warehouse MVP — SO Pick & Ship** | import `Warehouse MVP — SO Pick & Ship.postman_collection.json` (Cloud sync optional) |
 | Collection **Warehouse MVP — Transfers** | import `Warehouse MVP — Transfers.postman_collection.json` (Cloud sync optional) |
 | Collection **Warehouse MVP — Transfer Dispatch & Receive** | import `Warehouse MVP — Transfer Dispatch & Receive.postman_collection.json` (Cloud sync optional) |
+| Collection **Warehouse MVP — Deactivation Guard** | import `Warehouse MVP — Deactivation Guard.postman_collection.json` (Cloud sync optional) |
 | Collection **Warehouse MVP — Stock Adjustments** | `5006774-d687351b-7829-4fd0-9cfd-125e00f0a4f5` |
 | Collection **Warehouse MVP — Stock Read APIs** | `5006774-5c35ec5d-4fa6-42b6-a488-9fb87889f4fe` |
 | Environment **Local (localhost:3000)** | `5006774-8bbc867c-e099-4fd4-8bd7-a68c24db19a5` |
@@ -38,6 +39,7 @@ Files for manual runs in Postman Desktop and for CI (Jenkins Postman CLI).
 | `Warehouse MVP — SO Pick & Ship.postman_collection.json` | Pick, ship with ISSUE, viewer 403, and cancel-after-ship smoke (repo mirror) |
 | `Warehouse MVP — Transfers.postman_collection.json` | Transfer create, replay, same-warehouse, bad bin, cancel, list, get, and staff 403 smoke (repo mirror) |
 | `Warehouse MVP — Transfer Dispatch & Receive.postman_collection.json` | Dispatch, receive, viewer 403, repeat and cancel 409, and short-stock 409 smoke (repo mirror) |
+| `Warehouse MVP — Deactivation Guard.postman_collection.json` | Deactivate blocked by stock or an open purchase order, rename while stock remains, staff 403, then deactivate after the holds are cleared (repo mirror) |
 | `warehouse-stock-adjustments.postman_collection.json` | Stock adjustment + idempotency smoke (repo mirror) |
 | `warehouse-stock-read.postman_collection.json` | Stock balances + movements read smoke (repo mirror) |
 | `local.postman_environment.json` | Local env (`baseUrl`, admin creds) |

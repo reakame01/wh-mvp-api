@@ -68,13 +68,21 @@ export interface LocationRepositoryPort {
     input: LocationCreateInput,
     actor: AuditActor,
   ): Promise<CreateLocationResult>;
-  /** Lock warehouse, then the location row, re-check active, then update. */
+  /**
+   * Lock warehouse, then the location row, re-check active, then update.
+   * Throws LocationHasStockError when deactivating a bin that still has stock
+   * or in-transit stock heading to it.
+   */
   updateWithWarehouseLock(
     id: string,
     fields: Omit<LocationUpdateInput, 'parentLocationId'>,
     actor: AuditActor,
   ): Promise<UpdateLocationLockedResult>;
-  /** Lock warehouse + all locations ordered by id, validate parent/cycle, update. */
+  /**
+   * Lock warehouse + all locations ordered by id, validate parent/cycle, update.
+   * Throws LocationHasStockError on the same deactivation rule as
+   * `updateWithWarehouseLock`.
+   */
   reparentWithLock(
     id: string,
     parentLocationId: string | null,

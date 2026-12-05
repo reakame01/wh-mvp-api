@@ -22,6 +22,10 @@ import type { StockBalance } from '../../domain/stock/stock-balance';
 import type { StockMovement } from '../../domain/stock/stock-movement';
 import { readBalances } from '../audit/read-balances';
 import { writeAudit } from '../audit/write-audit';
+import {
+  lockLocationsForShare,
+  lockProductsForShare,
+} from '../prisma/master-row-locks';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseBalanceSort, parseMovementSort } from './stock-sort';
 
@@ -91,9 +95,8 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
   ): Promise<RecordAdjustmentPersistResult> {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const product = await tx.product.findUnique({
-          where: { id: input.productId },
-        });
+        const products = await lockProductsForShare(tx, [input.productId]);
+        const product = products[0];
         if (!product) {
           return { ok: false, reason: 'product_not_found' };
         }
@@ -101,9 +104,8 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
           return { ok: false, reason: 'product_inactive' };
         }
 
-        const location = await tx.location.findUnique({
-          where: { id: input.locationId },
-        });
+        const locations = await lockLocationsForShare(tx, [input.locationId]);
+        const location = locations[0];
         if (!location) {
           return { ok: false, reason: 'location_not_found' };
         }

@@ -46,6 +46,7 @@ import type {
 import { availableQuantity } from '../../domain/stock/stock-balance';
 import { readBalances } from '../audit/read-balances';
 import { writeAudit } from '../audit/write-audit';
+import { lockProductsForShare } from '../prisma/master-row-locks';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseSort } from '../master-data/sort';
 
@@ -331,9 +332,7 @@ export class PrismaSalesOrderRepository
         return null;
       }
       const productIds = order.lines.map((line) => line.productId);
-      const products = await tx.product.findMany({
-        where: { id: { in: productIds } },
-      });
+      const products = await lockProductsForShare(tx, productIds);
       const activeIds = new Set(
         products
           .filter((product) => product.isActive)
@@ -343,7 +342,9 @@ export class PrismaSalesOrderRepository
         return { ok: false, reason: 'product_inactive' };
       }
 
-      // Lock balances by (product_id, location_id). The walk uses location code.
+      // Lock balances by (product_id, location_id) and share-lock the bins in
+      // the same statement. A bin deactivated while this waits drops out,
+      // because PostgreSQL re-checks l.is_active after the wait.
       const locked = await tx.$queryRaw<LockedBalance[]>`
         SELECT sb.product_id, sb.location_id, sb.on_hand, sb.reserved, l.code
         FROM stock_balances sb
@@ -352,7 +353,7 @@ export class PrismaSalesOrderRepository
           AND l.warehouse_id = ${order.warehouseId}
           AND l.is_active = TRUE
         ORDER BY sb.product_id, sb.location_id
-        FOR UPDATE OF sb
+        FOR UPDATE OF sb FOR SHARE OF l
       `;
       const plan = planAllocation(
         order.lines.map((line) => ({
