@@ -2,6 +2,7 @@ import {
   AUDIT_ACTIONS,
   AUDIT_ACTIONS_BY_ENTITY_TYPE,
   AUDIT_ENTITY_TYPES,
+  isActionForEntityType,
 } from './audit-action';
 
 /**
@@ -47,5 +48,17 @@ describe('audit action catalog', () => {
     const grouped = Object.values(AUDIT_ACTIONS_BY_ENTITY_TYPE).flat();
     expect(new Set(grouped).size).toBe(grouped.length);
     expect([...AUDIT_ACTIONS]).toEqual(grouped);
+  });
+});
+
+describe('isActionForEntityType', () => {
+  it('accepts an action that belongs to the entity type', () => {
+    expect(isActionForEntityType('STOCK_MOVEMENT', 'STOCK_ADJUSTED')).toBe(
+      true,
+    );
+  });
+
+  it('rejects an action that belongs to another entity type', () => {
+    expect(isActionForEntityType('AUTH', 'STOCK_ADJUSTED')).toBe(false);
   });
 });

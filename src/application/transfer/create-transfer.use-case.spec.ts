@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   LocationNotFoundError,
   ProductNotFoundError,
@@ -13,6 +14,8 @@ import {
 } from '../../domain/transfer/transfer.errors';
 import { CreateTransferUseCase } from './create-transfer.use-case';
 import type { StockTransferRepositoryPort } from './ports/stock-transfer.repository.port';
+
+const actor = { userId: 'u1', role: Role.Staff };
 
 const transfer: StockTransfer = {
   id: 'tr1',
@@ -68,7 +71,7 @@ describe('CreateTransferUseCase', () => {
           quantity: '1.0000',
         },
       ],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: ' key-1 ',
     });
 
@@ -97,7 +100,7 @@ describe('CreateTransferUseCase', () => {
           quantity: '3',
         },
       ],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
     });
 
@@ -105,7 +108,7 @@ describe('CreateTransferUseCase', () => {
       fromWarehouseId: 'w1',
       toWarehouseId: 'w2',
       note: 'Rebalance',
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
       lines: [
         {
@@ -139,7 +142,7 @@ describe('CreateTransferUseCase', () => {
           quantity: '1.0000',
         },
       ],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
     });
 
@@ -167,7 +170,7 @@ describe('CreateTransferUseCase', () => {
             quantity: '2.0000',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(TransferInvalidInputError);
@@ -200,7 +203,7 @@ describe('CreateTransferUseCase', () => {
           quantity: '2.0000',
         },
       ],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
     });
 
@@ -258,7 +261,7 @@ describe('CreateTransferUseCase', () => {
           fromWarehouseId: 'w1',
           toWarehouseId: 'w2',
           lines,
-          createdByUserId: 'u1',
+          actor,
           idempotencyKey: 'key-1',
         }),
       ).rejects.toBeInstanceOf(TransferInvalidInputError);
@@ -407,7 +410,7 @@ describe('CreateTransferUseCase', () => {
           quantity: '1.0000',
         },
       ],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
       ...overrides,
     };

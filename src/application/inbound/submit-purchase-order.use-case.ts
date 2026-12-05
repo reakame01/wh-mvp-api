@@ -3,6 +3,7 @@ import {
   InboundInvalidTransitionError,
   PurchaseOrderNotFoundError,
 } from '../../domain/inbound/inbound.errors';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   nextStatusOnSubmit,
   type PurchaseOrder,
@@ -19,13 +20,13 @@ export class SubmitPurchaseOrderUseCase {
     private readonly orders: PurchaseOrderTransitionPort,
   ) {}
 
-  async execute(id: string): Promise<PurchaseOrder> {
+  async execute(id: string, actor: AuditActor): Promise<PurchaseOrder> {
     const current = await this.orders.findById(id);
     if (!current) {
       throw new PurchaseOrderNotFoundError();
     }
     nextStatusOnSubmit(current.status);
-    const updated = await this.orders.submitIfDraft(id);
+    const updated = await this.orders.submitIfDraft(id, actor);
     if (!updated) {
       throw new InboundInvalidTransitionError();
     }

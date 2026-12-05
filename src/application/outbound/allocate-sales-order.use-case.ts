@@ -5,6 +5,7 @@ import {
   ProductInactiveError,
   SalesOrderNotFoundError,
 } from '../../domain/outbound/outbound.errors';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   nextStatusOnAllocate,
   type SalesOrderWithAllocations,
@@ -23,14 +24,14 @@ export class AllocateSalesOrderUseCase {
 
   async execute(
     id: string,
-    userId: string,
+    actor: AuditActor,
   ): Promise<SalesOrderWithAllocations> {
     const current = await this.orders.findById(id);
     if (!current) {
       throw new SalesOrderNotFoundError();
     }
     nextStatusOnAllocate(current.status);
-    const result = await this.orders.allocateIfConfirmed(id, userId);
+    const result = await this.orders.allocateIfConfirmed(id, actor);
     if (!result) {
       throw new OutboundInvalidTransitionError();
     }

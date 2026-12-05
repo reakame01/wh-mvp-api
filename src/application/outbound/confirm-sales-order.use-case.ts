@@ -5,6 +5,7 @@ import {
   ProductInactiveError,
   SalesOrderNotFoundError,
 } from '../../domain/outbound/outbound.errors';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   nextStatusOnConfirm,
   type SalesOrder,
@@ -21,13 +22,13 @@ export class ConfirmSalesOrderUseCase {
     private readonly orders: SalesOrderTransitionPort,
   ) {}
 
-  async execute(id: string): Promise<SalesOrder> {
+  async execute(id: string, actor: AuditActor): Promise<SalesOrder> {
     const current = await this.orders.findById(id);
     if (!current) {
       throw new SalesOrderNotFoundError();
     }
     nextStatusOnConfirm(current.status);
-    const result = await this.orders.confirmIfDraft(id);
+    const result = await this.orders.confirmIfDraft(id, actor);
     if (!result) {
       throw new OutboundInvalidTransitionError();
     }

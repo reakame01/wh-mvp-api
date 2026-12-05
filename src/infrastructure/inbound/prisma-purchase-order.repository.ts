@@ -4,6 +4,13 @@ import {
   type PurchaseOrder as PrismaPurchaseOrder,
   type PurchaseOrderLine as PrismaPurchaseOrderLine,
 } from '@prisma/client';
+import type { AuditActor } from '../../application/audit/audit-entry';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  purchaseOrderCancelledSnapshot,
+  purchaseOrderCreatedSnapshot,
+  purchaseOrderSubmittedSnapshot,
+} from '../../application/audit/document-snapshots';
 import {
   CreatePurchaseOrderPersistInput,
   CreatePurchaseOrderPersistResult,
@@ -18,6 +25,7 @@ import type {
   PurchaseOrderHeader,
   PurchaseOrderLine,
 } from '../../domain/inbound/purchase-order';
+import { writeAudit } from '../audit/write-audit';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseSort } from '../master-data/sort';
 
@@ -68,7 +76,7 @@ export class PrismaPurchaseOrderRepository
       } catch (error) {
         if (isIdempotencyConflict(error)) {
           const existing = await this.findByIdempotency(
-            input.createdByUserId,
+            input.actor.userId,
             input.idempotencyKey,
           );
           if (!existing) {
@@ -100,7 +108,10 @@ export class PrismaPurchaseOrderRepository
     return count > 0;
   }
 
-  async submitIfDraft(id: string): Promise<PurchaseOrder | null> {
+  async submitIfDraft(
+    id: string,
+    actor: AuditActor,
+  ): Promise<PurchaseOrder | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
       if (status !== 'DRAFT') {
@@ -111,11 +122,23 @@ export class PrismaPurchaseOrderRepository
         data: { status: 'ORDERED' },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
-      return mapOrder(updated);
+      const order = mapOrder(updated);
+      const snapshot = purchaseOrderSubmittedSnapshot();
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['purchaseOrder.submit'],
+        entityId: order.id,
+        before: snapshot.before,
+        after: snapshot.after,
+      });
+      return order;
     });
   }
 
-  async cancelIfAllowed(id: string): Promise<PurchaseOrder | null> {
+  async cancelIfAllowed(
+    id: string,
+    actor: AuditActor,
+  ): Promise<PurchaseOrder | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
       if (status === null) {
@@ -134,7 +157,16 @@ export class PrismaPurchaseOrderRepository
         data: { status: 'CANCELLED' },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
-      return mapOrder(updated);
+      const order = mapOrder(updated);
+      const snapshot = purchaseOrderCancelledSnapshot(status);
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['purchaseOrder.cancel'],
+        entityId: order.id,
+        before: snapshot.before,
+        after: snapshot.after,
+      });
+      return order;
     });
   }
 
@@ -192,7 +224,7 @@ export class PrismaPurchaseOrderRepository
         supplierId: input.supplierId,
         status: 'DRAFT',
         expectedAt: input.expectedAt,
-        createdByUserId: input.createdByUserId,
+        createdByUserId: input.actor.userId,
         idempotencyKey: input.idempotencyKey,
         lines: {
           create: input.lines.map((line, index) => ({
@@ -204,7 +236,22 @@ export class PrismaPurchaseOrderRepository
       },
       include: { lines: { orderBy: { lineNumber: 'asc' } } },
     });
-    return { ok: true, replayed: false, order: mapOrder(created) };
+    const order = mapOrder(created);
+    const snapshot = purchaseOrderCreatedSnapshot({
+      number: order.number,
+      supplierId: order.supplierId,
+      status: order.status,
+      expectedAt: order.expectedAt,
+      lineCount: order.lines.length,
+    });
+    await writeAudit(tx, {
+      actor: input.actor,
+      ...AUDITED_WRITES['purchaseOrder.create'],
+      entityId: order.id,
+      before: snapshot.before,
+      after: snapshot.after,
+    });
+    return { ok: true, replayed: false, order };
   }
 }
 

@@ -14,6 +14,7 @@ import { GetStockBalanceUseCase } from '../../application/stock/get-stock-balanc
 import { ListStockBalancesUseCase } from '../../application/stock/list-stock-balances.use-case';
 import { ListStockMovementsUseCase } from '../../application/stock/list-stock-movements.use-case';
 import { RecordAdjustmentUseCase } from '../../application/stock/record-adjustment.use-case';
+import { toAuditActor } from '../common/to-audit-actor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -68,7 +69,7 @@ export class StockController {
       quantityDelta: dto.quantityDelta,
       reasonCode: dto.reasonCode,
       note: dto.note,
-      createdByUserId: user.userId,
+      actor: toAuditActor(user),
       idempotencyKey: idempotencyKey ?? '',
     });
     res.status(result.replayed ? 200 : 201);

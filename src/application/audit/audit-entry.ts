@@ -4,8 +4,10 @@ import type {
 } from '../../domain/audit/audit-action';
 import type { Role } from '../../domain/auth/role';
 
+export type AuditActor = { userId: string; role: Role };
+
 export interface AuditEntry {
-  actor: { userId: string; role: Role } | null;
+  actor: AuditActor | null;
   action: AuditAction;
   entityType: AuditEntityType;
   entityId: string | null;

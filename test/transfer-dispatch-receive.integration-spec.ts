@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Prisma } from '@prisma/client';
@@ -159,7 +160,7 @@ describe('transfer dispatch and receive (integration)', () => {
       locationId: receiveSource,
       quantityDelta: '6.0000',
       reasonCode: 'FOUND',
-      createdByUserId: creatorId,
+      actor: { userId: creatorId, role: Role.Staff },
       idempotencyKey: `${runId}-open-receive`,
     });
 
@@ -199,7 +200,10 @@ describe('transfer dispatch and receive (integration)', () => {
       line(happyProductB, happyBinB, '1.5000'),
     ]);
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result?.ok).toBe(true);
     if (!result?.ok) {
@@ -219,7 +223,10 @@ describe('transfer dispatch and receive (integration)', () => {
       line(reservedProduct, reservedBin, '3.0000'),
     ]);
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result).toEqual({ ok: false, reason: 'insufficient' });
     await expectNothingPosted(draft, [
@@ -237,7 +244,10 @@ describe('transfer dispatch and receive (integration)', () => {
       line(emptyProduct, emptyBin, '1.0000'),
     ]);
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result).toEqual({ ok: false, reason: 'insufficient' });
     await expectNothingPosted(draft, [
@@ -256,7 +266,10 @@ describe('transfer dispatch and receive (integration)', () => {
       line(shortProductB, shortBinB, '5.0000'),
     ]);
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result).toEqual({ ok: false, reason: 'insufficient' });
     await expectNothingPosted(draft, [
@@ -284,7 +297,10 @@ describe('transfer dispatch and receive (integration)', () => {
       data: { isActive: false },
     });
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result).toEqual({ ok: false, reason: 'product_inactive' });
     await expectNothingPosted(draft, [
@@ -306,7 +322,10 @@ describe('transfer dispatch and receive (integration)', () => {
       data: { isActive: false },
     });
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result).toEqual({ ok: false, reason: 'location_inactive' });
     await expectNothingPosted(draft, [
@@ -324,8 +343,14 @@ describe('transfer dispatch and receive (integration)', () => {
       line(repeatProduct, repeatBin, '1.0000'),
     ]);
 
-    const first = await repository.dispatchIfDraft(draft.id, dispatcherId);
-    const second = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const first = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
+    const second = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(first && first.ok ? first.transfer.status : null).toBe('IN_TRANSIT');
     expect(second).toBeNull();
@@ -344,17 +369,20 @@ describe('transfer dispatch and receive (integration)', () => {
     expect(await companyTotal(receiveProduct)).toBe('6.0000');
     await expectLineMovements(draft.lines[0].id, 'DRAFT');
 
-    const dispatched = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const dispatched = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
     expect(dispatched?.ok).toBe(true);
     expect(await inTransitQty(receiveProduct, receiveDest)).toEqual(['2.0000']);
     expect(await companyTotal(receiveProduct)).toBe('6.0000');
     await expectLedger(receiveProduct, receiveSource);
     await expectLineMovements(draft.lines[0].id, 'IN_TRANSIT');
 
-    const received = await repository.receiveIfInTransit(
-      draft.id,
-      dispatcherId,
-    );
+    const received = await repository.receiveIfInTransit(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(received?.status).toBe('RECEIVED');
     expect(received?.receivedByUserId).toBe(dispatcherId);
@@ -373,16 +401,19 @@ describe('transfer dispatch and receive (integration)', () => {
     const draft = await draftTransfer('closed-dest', [
       line(closedDestProduct, closedDestSource, '3.0000', closedDest),
     ]);
-    await repository.dispatchIfDraft(draft.id, dispatcherId);
+    await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
     await prisma.location.update({
       where: { id: closedDest },
       data: { isActive: false },
     });
 
-    const received = await repository.receiveIfInTransit(
-      draft.id,
-      dispatcherId,
-    );
+    const received = await repository.receiveIfInTransit(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(received?.status).toBe('RECEIVED');
     await expectBalance(closedDestProduct, closedDest, '3.0000', '0.0000');
@@ -392,10 +423,19 @@ describe('transfer dispatch and receive (integration)', () => {
     const draft = await draftTransfer('again', [
       line(againProduct, againSource, '1.0000', againDest),
     ]);
-    await repository.dispatchIfDraft(draft.id, dispatcherId);
+    await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
-    const first = await repository.receiveIfInTransit(draft.id, dispatcherId);
-    const second = await repository.receiveIfInTransit(draft.id, dispatcherId);
+    const first = await repository.receiveIfInTransit(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
+    const second = await repository.receiveIfInTransit(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(first?.status).toBe('RECEIVED');
     expect(second).toBeNull();
@@ -409,10 +449,16 @@ describe('transfer dispatch and receive (integration)', () => {
     const draft = await draftTransfer('no-cancel', [
       line(receiveProduct, receiveSource, '1.0000', receiveDest),
     ]);
-    await repository.dispatchIfDraft(draft.id, dispatcherId);
+    await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     await expect(
-      cancelTransfer.execute(draft.id, dispatcherId),
+      cancelTransfer.execute(draft.id, {
+        userId: dispatcherId,
+        role: Role.Staff,
+      }),
     ).rejects.toBeInstanceOf(TransferInvalidTransitionError);
     const current = await repository.findById(draft.id);
     expect(current?.status).toBe('IN_TRANSIT');
@@ -434,12 +480,15 @@ describe('transfer dispatch and receive (integration)', () => {
     );
     expect(await companyTotal(sameProduct)).toBe('9.0000');
 
-    await repository.dispatchIfDraft(draft.id, dispatcherId);
+    await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
     expect(await companyTotal(sameProduct)).toBe('9.0000');
-    const received = await repository.receiveIfInTransit(
-      draft.id,
-      dispatcherId,
-    );
+    const received = await repository.receiveIfInTransit(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(received?.status).toBe('RECEIVED');
     await expectBalance(sameProduct, sameFrom, '5.0000', '0.0000');
@@ -453,7 +502,10 @@ describe('transfer dispatch and receive (integration)', () => {
     ]);
     expect(await inTransitQty(quietProduct, quietDest)).toEqual([]);
 
-    await cancelTransfer.execute(draft.id, creatorId);
+    await cancelTransfer.execute(draft.id, {
+      userId: creatorId,
+      role: Role.Staff,
+    });
 
     expect(await inTransitQty(quietProduct, quietDest)).toEqual([]);
     await expectLineMovements(draft.lines[0].id, 'CANCELLED');
@@ -467,7 +519,10 @@ describe('transfer dispatch and receive (integration)', () => {
     const draft = await draftTransfer('ops', [
       line(opsProduct, opsSource, '4.0000', opsDest),
     ]);
-    await repository.dispatchIfDraft(draft.id, dispatcherId);
+    await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
     await prisma.location.update({
       where: { id: opsDest },
       data: { isActive: false },
@@ -476,7 +531,10 @@ describe('transfer dispatch and receive (integration)', () => {
     const before = await opsRows(sql, opsProduct, opsDest);
     expect(before.map((row) => row.source)).toEqual(['IN_TRANSIT']);
 
-    await repository.receiveIfInTransit(draft.id, dispatcherId);
+    await repository.receiveIfInTransit(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     const after = await opsRows(sql, opsProduct, opsDest);
     expect(after.map((row) => row.source)).toEqual(['ON_HAND']);
@@ -492,7 +550,10 @@ describe('transfer dispatch and receive (integration)', () => {
       line(productId, source, '3.0000', dest),
     ]);
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result?.ok).toBe(true);
     await expectBalance(productId, source, '2.0000', '2.0000');
@@ -506,7 +567,10 @@ describe('transfer dispatch and receive (integration)', () => {
       line(productId, source, '3.0001'),
     ]);
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result).toEqual({ ok: false, reason: 'insufficient' });
     await expectNothingPosted(draft, [
@@ -526,9 +590,15 @@ describe('transfer dispatch and receive (integration)', () => {
     const draft = await draftTransfer('cancelled', [
       line(productId, source, '1.0000'),
     ]);
-    await repository.cancelIfDraft(draft.id, creatorId);
+    await repository.cancelIfDraft(draft.id, {
+      userId: creatorId,
+      role: Role.Staff,
+    });
 
-    const result = await repository.dispatchIfDraft(draft.id, dispatcherId);
+    const result = await repository.dispatchIfDraft(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result).toBeNull();
     const current = await repository.findById(draft.id);
@@ -545,7 +615,10 @@ describe('transfer dispatch and receive (integration)', () => {
       line(quietProduct, quietSource, '1.0000', quietDest),
     ]);
 
-    const result = await repository.receiveIfInTransit(draft.id, dispatcherId);
+    const result = await repository.receiveIfInTransit(draft.id, {
+      userId: dispatcherId,
+      role: Role.Staff,
+    });
 
     expect(result).toBeNull();
     await expectNothingPosted(draft, [
@@ -660,7 +733,7 @@ describe('transfer dispatch and receive (integration)', () => {
       fromWarehouseId: warehouses?.fromWarehouseId ?? fromWarehouseId,
       toWarehouseId: warehouses?.toWarehouseId ?? toWarehouseId,
       lines,
-      createdByUserId: creatorId,
+      actor: { userId: creatorId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
     return created.transfer;

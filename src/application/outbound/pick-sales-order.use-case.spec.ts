@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   OutboundInvalidTransitionError,
   SalesOrderNotFoundError,
@@ -5,6 +6,8 @@ import {
 import type { SalesOrder } from '../../domain/outbound/sales-order';
 import { PickSalesOrderUseCase } from './pick-sales-order.use-case';
 import type { SalesOrderFulfilmentPort } from './ports/sales-order.repository.port';
+
+const actor = { userId: 'u1', role: Role.Staff };
 
 function order(status: SalesOrder['status']): SalesOrder {
   return {
@@ -41,7 +44,7 @@ describe('PickSalesOrderUseCase', () => {
   it('throws not found for an unknown id without picking', async () => {
     orders.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('soX')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('soX', actor)).rejects.toBeInstanceOf(
       SalesOrderNotFoundError,
     );
     expect(orders.pickIfAllocated).not.toHaveBeenCalled();
@@ -50,7 +53,7 @@ describe('PickSalesOrderUseCase', () => {
   it('rejects a status other than ALLOCATED without picking', async () => {
     orders.findById.mockResolvedValue(order('CONFIRMED'));
 
-    await expect(useCase.execute('so1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
     expect(orders.pickIfAllocated).not.toHaveBeenCalled();
@@ -60,7 +63,7 @@ describe('PickSalesOrderUseCase', () => {
     orders.findById.mockResolvedValue(order('ALLOCATED'));
     orders.pickIfAllocated.mockResolvedValue(null);
 
-    await expect(useCase.execute('so1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
   });
@@ -70,7 +73,7 @@ describe('PickSalesOrderUseCase', () => {
     orders.findById.mockResolvedValue(order('ALLOCATED'));
     orders.pickIfAllocated.mockResolvedValue(picked);
 
-    await expect(useCase.execute('so1')).resolves.toEqual(picked);
-    expect(orders.pickIfAllocated).toHaveBeenCalledWith('so1');
+    await expect(useCase.execute('so1', actor)).resolves.toEqual(picked);
+    expect(orders.pickIfAllocated).toHaveBeenCalledWith('so1', actor);
   });
 });

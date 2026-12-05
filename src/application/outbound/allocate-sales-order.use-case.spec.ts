@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   OutboundInsufficientStockError,
   OutboundInvalidTransitionError,
@@ -7,6 +8,9 @@ import {
 import type { SalesOrderWithAllocations } from '../../domain/outbound/sales-order';
 import { AllocateSalesOrderUseCase } from './allocate-sales-order.use-case';
 import type { SalesOrderAllocationPort } from './ports/sales-order.repository.port';
+
+const actor = { userId: 'u1', role: Role.Staff };
+const allocator = { userId: 'u9', role: Role.Staff };
 
 function order(
   status: SalesOrderWithAllocations['status'],
@@ -45,7 +49,7 @@ describe('AllocateSalesOrderUseCase', () => {
   it('throws not found for an unknown id without allocating', async () => {
     orders.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('soX', 'u1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('soX', actor)).rejects.toBeInstanceOf(
       SalesOrderNotFoundError,
     );
     expect(orders.allocateIfConfirmed).not.toHaveBeenCalled();
@@ -54,7 +58,7 @@ describe('AllocateSalesOrderUseCase', () => {
   it('rejects a status other than CONFIRMED without allocating', async () => {
     orders.findById.mockResolvedValue(order('DRAFT'));
 
-    await expect(useCase.execute('so1', 'u1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
     expect(orders.allocateIfConfirmed).not.toHaveBeenCalled();
@@ -64,7 +68,7 @@ describe('AllocateSalesOrderUseCase', () => {
     orders.findById.mockResolvedValue(order('CONFIRMED'));
     orders.allocateIfConfirmed.mockResolvedValue(null);
 
-    await expect(useCase.execute('so1', 'u1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
   });
@@ -76,7 +80,7 @@ describe('AllocateSalesOrderUseCase', () => {
       reason: 'product_inactive',
     });
 
-    await expect(useCase.execute('so1', 'u1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       ProductInactiveError,
     );
   });
@@ -88,7 +92,7 @@ describe('AllocateSalesOrderUseCase', () => {
       reason: 'insufficient',
     });
 
-    await expect(useCase.execute('so1', 'u1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInsufficientStockError,
     );
   });
@@ -101,7 +105,7 @@ describe('AllocateSalesOrderUseCase', () => {
       order: allocated,
     });
 
-    await expect(useCase.execute('so1', 'u9')).resolves.toEqual(allocated);
-    expect(orders.allocateIfConfirmed).toHaveBeenCalledWith('so1', 'u9');
+    await expect(useCase.execute('so1', allocator)).resolves.toEqual(allocated);
+    expect(orders.allocateIfConfirmed).toHaveBeenCalledWith('so1', allocator);
   });
 });

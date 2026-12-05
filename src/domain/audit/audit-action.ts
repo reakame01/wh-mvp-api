@@ -44,3 +44,13 @@ export const AUDIT_ENTITY_TYPES = Object.keys(
 ) as AuditEntityType[];
 
 export const AUDIT_ACTIONS = Object.values(AUDIT_ACTIONS_BY_ENTITY_TYPE).flat();
+
+/** Runtime pair check. The entry type allows any action with any entity type. */
+export function isActionForEntityType(
+  entityType: AuditEntityType,
+  action: AuditAction,
+): boolean {
+  return (
+    AUDIT_ACTIONS_BY_ENTITY_TYPE[entityType] as readonly AuditAction[]
+  ).includes(action);
+}

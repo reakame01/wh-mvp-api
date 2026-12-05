@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   LocationNotFoundError,
   ProductNotFoundError,
@@ -15,6 +16,8 @@ import {
 import type { GoodsReceipt } from './ports/goods-receipt.repository.port';
 import { RecordGoodsReceiptUseCase } from './record-goods-receipt.use-case';
 import type { GoodsReceiptRepositoryPort } from './ports/goods-receipt.repository.port';
+
+const actor = { userId: 'u1', role: Role.Staff };
 
 const receipt: GoodsReceipt = {
   id: 'grn1',
@@ -56,7 +59,7 @@ describe('RecordGoodsReceiptUseCase', () => {
           quantityReceived: '1',
         },
       ],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: ' key-1 ',
     });
 
@@ -81,7 +84,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-dup',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -99,7 +102,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '0',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-zero',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -119,7 +122,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '9',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-over',
       }),
     ).rejects.toBeInstanceOf(InboundOverReceiptError);
@@ -142,7 +145,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-loc',
       }),
     ).rejects.toBeInstanceOf(LocationInactiveForReceiptError);
@@ -166,7 +169,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-missing-loc',
       }),
     ).rejects.toBeInstanceOf(LocationNotFoundError);
@@ -183,7 +186,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: '   ',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -201,7 +204,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'k'.repeat(129),
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -212,7 +215,7 @@ describe('RecordGoodsReceiptUseCase', () => {
       useCase.execute({
         purchaseOrderId: 'po1',
         lines: [],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-empty',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -229,7 +232,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: 'abc',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-bad-qty',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -246,7 +249,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '-1',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-neg',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -263,7 +266,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-blank-po',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -290,7 +293,7 @@ describe('RecordGoodsReceiptUseCase', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: `key-${reason}`,
       }),
     ).rejects.toBeInstanceOf(errorType);

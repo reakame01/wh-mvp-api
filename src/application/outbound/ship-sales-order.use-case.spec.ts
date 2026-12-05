@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   OutboundInvalidTransitionError,
   SalesOrderNotFoundError,
@@ -5,6 +6,9 @@ import {
 import type { SalesOrderShipment } from '../../domain/outbound/sales-order';
 import { ShipSalesOrderUseCase } from './ship-sales-order.use-case';
 import type { SalesOrderFulfilmentPort } from './ports/sales-order.repository.port';
+
+const actor = { userId: 'u1', role: Role.Staff };
+const shipper = { userId: 'u9', role: Role.Staff };
 
 function shipment(status: SalesOrderShipment['status']): SalesOrderShipment {
   return {
@@ -54,7 +58,7 @@ describe('ShipSalesOrderUseCase', () => {
   it('throws not found for an unknown id without shipping', async () => {
     orders.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('soX', 'u1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('soX', actor)).rejects.toBeInstanceOf(
       SalesOrderNotFoundError,
     );
     expect(orders.shipIfPicked).not.toHaveBeenCalled();
@@ -63,7 +67,7 @@ describe('ShipSalesOrderUseCase', () => {
   it('rejects a status other than PICKED without shipping', async () => {
     orders.findById.mockResolvedValue(shipment('ALLOCATED'));
 
-    await expect(useCase.execute('so1', 'u1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
     expect(orders.shipIfPicked).not.toHaveBeenCalled();
@@ -73,7 +77,7 @@ describe('ShipSalesOrderUseCase', () => {
     orders.findById.mockResolvedValue(shipment('PICKED'));
     orders.shipIfPicked.mockResolvedValue(null);
 
-    await expect(useCase.execute('so1', 'u1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
   });
@@ -83,7 +87,7 @@ describe('ShipSalesOrderUseCase', () => {
     orders.findById.mockResolvedValue(shipment('PICKED'));
     orders.shipIfPicked.mockResolvedValue(shipped);
 
-    await expect(useCase.execute('so1', 'u9')).resolves.toEqual(shipped);
-    expect(orders.shipIfPicked).toHaveBeenCalledWith('so1', 'u9');
+    await expect(useCase.execute('so1', shipper)).resolves.toEqual(shipped);
+    expect(orders.shipIfPicked).toHaveBeenCalledWith('so1', shipper);
   });
 });

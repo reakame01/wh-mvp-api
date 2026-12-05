@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { AllocateSalesOrderUseCase } from '../src/application/outbound/allocate-sales-order.use-case';
 import { ConfirmSalesOrderUseCase } from '../src/application/outbound/confirm-sales-order.use-case';
@@ -88,7 +89,12 @@ describe('sales order pick and ship (integration)', () => {
       await prisma.product.deleteMany({ where: { id: productA } });
       await prisma.category.deleteMany({ where: { id: categoryId } });
       await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
-      await prisma.user.deleteMany({ where: { id: userId } });
+      const auditRows = await prisma.auditLog.count({
+        where: { actorUserId: userId },
+      });
+      if (auditRows === 0) {
+        await prisma.user.deleteMany({ where: { id: userId } });
+      }
       await prisma.customer.deleteMany({ where: { id: customerId } });
     }
     await prisma.$disconnect();
@@ -98,7 +104,10 @@ describe('sales order pick and ship (integration)', () => {
     const order = await allocatedOrder('2.0000', 'pick-once');
     const movements = await movementCount(productA, locA01);
 
-    const picked = await pickSalesOrder.execute(order.id);
+    const picked = await pickSalesOrder.execute(order.id, {
+      userId,
+      role: Role.Staff,
+    });
 
     expect(picked.status).toBe('PICKED');
     const allocation = await prisma.stockAllocation.findFirstOrThrow({
@@ -127,33 +136,43 @@ describe('sales order pick and ship (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId: productA, orderedQty: '1.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-confirmed`,
     });
-    const confirmed = await confirmSalesOrder.execute(created.order.id);
+    const confirmed = await confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
 
-    await expect(pickSalesOrder.execute(confirmed.id)).rejects.toBeInstanceOf(
-      OutboundInvalidTransitionError,
-    );
-    await expect(repository.pickIfAllocated(confirmed.id)).resolves.toBeNull();
+    await expect(
+      pickSalesOrder.execute(confirmed.id, { userId, role: Role.Staff }),
+    ).rejects.toBeInstanceOf(OutboundInvalidTransitionError);
+    await expect(
+      repository.pickIfAllocated(confirmed.id, { userId, role: Role.Staff }),
+    ).resolves.toBeNull();
   });
 
   it('returns null when the order was already picked', async () => {
     const order = await allocatedOrder('1.0000', 'pick-twice');
-    await pickSalesOrder.execute(order.id);
+    await pickSalesOrder.execute(order.id, { userId, role: Role.Staff });
 
-    await expect(repository.pickIfAllocated(order.id)).resolves.toBeNull();
-    await expect(pickSalesOrder.execute(order.id)).rejects.toBeInstanceOf(
-      OutboundInvalidTransitionError,
-    );
+    await expect(
+      repository.pickIfAllocated(order.id, { userId, role: Role.Staff }),
+    ).resolves.toBeNull();
+    await expect(
+      pickSalesOrder.execute(order.id, { userId, role: Role.Staff }),
+    ).rejects.toBeInstanceOf(OutboundInvalidTransitionError);
   });
 
   it('ships one allocation as a single ISSUE movement', async () => {
     const bin = await stockedBin('ship-one', '5.0000');
     const order = await allocatedOn(bin, '2.0000', 'ship-one');
-    await pickSalesOrder.execute(order.id);
+    await pickSalesOrder.execute(order.id, { userId, role: Role.Staff });
 
-    const shipped = await shipSalesOrder.execute(order.id, userId);
+    const shipped = await shipSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(shipped.status).toBe('SHIPPED');
     expect(shipped.allocations).toHaveLength(1);
@@ -205,14 +224,23 @@ describe('sales order pick and ship (integration)', () => {
         { productId: narrow.productId, orderedQty: '6.0000' },
         { productId: other.productId, orderedQty: '1.0000' },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-three`,
     });
-    const confirmed = await confirmSalesOrder.execute(created.order.id);
-    await allocateSalesOrder.execute(confirmed.id, userId);
-    await pickSalesOrder.execute(confirmed.id);
+    const confirmed = await confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
+    await allocateSalesOrder.execute(confirmed.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
+    await pickSalesOrder.execute(confirmed.id, { userId, role: Role.Staff });
 
-    const shipped = await shipSalesOrder.execute(confirmed.id, userId);
+    const shipped = await shipSalesOrder.execute(confirmed.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(shipped.allocations).toHaveLength(3);
     expect(
@@ -232,9 +260,12 @@ describe('sales order pick and ship (integration)', () => {
     const bin = await stockedBin('shared', '5.0000');
     const first = await allocatedOn(bin, '2.0000', 'shared-a');
     const second = await allocatedOn(bin, '1.0000', 'shared-b');
-    await pickSalesOrder.execute(first.id);
+    await pickSalesOrder.execute(first.id, { userId, role: Role.Staff });
 
-    await shipSalesOrder.execute(first.id, userId);
+    await shipSalesOrder.execute(first.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(await readBalance(bin.productId, bin.locationId)).toEqual({
       onHand: '3.0000',
@@ -258,9 +289,12 @@ describe('sales order pick and ship (integration)', () => {
       where: { id: bin.locationId },
       data: { isActive: false },
     });
-    await pickSalesOrder.execute(order.id);
+    await pickSalesOrder.execute(order.id, { userId, role: Role.Staff });
 
-    const shipped = await shipSalesOrder.execute(order.id, userId);
+    const shipped = await shipSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(shipped.status).toBe('SHIPPED');
     expect(shipped.allocations[0].status).toBe('CONSUMED');
@@ -272,9 +306,11 @@ describe('sales order pick and ship (integration)', () => {
     const order = await allocatedOn(bin, '2.0000', 'too-early');
     const before = await movementCount(bin.productId, bin.locationId);
 
-    await expect(repository.shipIfPicked(order.id, userId)).resolves.toBeNull();
     await expect(
-      shipSalesOrder.execute(order.id, userId),
+      repository.shipIfPicked(order.id, { userId: userId, role: Role.Staff }),
+    ).resolves.toBeNull();
+    await expect(
+      shipSalesOrder.execute(order.id, { userId: userId, role: Role.Staff }),
     ).rejects.toBeInstanceOf(OutboundInvalidTransitionError);
     expect(await movementCount(bin.productId, bin.locationId)).toBe(before);
   });
@@ -282,13 +318,20 @@ describe('sales order pick and ship (integration)', () => {
   it('does not ship the same order twice', async () => {
     const bin = await stockedBin('twice', '5.0000');
     const order = await allocatedOn(bin, '2.0000', 'twice');
-    await pickSalesOrder.execute(order.id);
-    await shipSalesOrder.execute(order.id, userId);
+    await pickSalesOrder.execute(order.id, { userId, role: Role.Staff });
+    await shipSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
     const before = await movementCount(bin.productId, bin.locationId);
 
-    await expect(repository.shipIfPicked(order.id, userId)).resolves.toBeNull();
+    await expect(
+      repository.shipIfPicked(order.id, { userId: userId, role: Role.Staff }),
+    ).resolves.toBeNull();
     expect(await movementCount(bin.productId, bin.locationId)).toBe(before);
-    await expect(repository.cancelIfAllowed(order.id)).resolves.toBeNull();
+    await expect(
+      repository.cancelIfAllowed(order.id, { userId, role: Role.Staff }),
+    ).resolves.toBeNull();
     await expect(getPickList.execute(order.id)).resolves.toEqual({
       salesOrderId: order.id,
       status: 'SHIPPED',
@@ -299,11 +342,11 @@ describe('sales order pick and ship (integration)', () => {
   it('lets only one of two concurrent ships succeed', async () => {
     const bin = await stockedBin('race', '5.0000');
     const order = await allocatedOn(bin, '2.0000', 'race');
-    await pickSalesOrder.execute(order.id);
+    await pickSalesOrder.execute(order.id, { userId, role: Role.Staff });
 
     const results = await Promise.allSettled([
-      repository.shipIfPicked(order.id, userId),
-      repository.shipIfPicked(order.id, userId),
+      repository.shipIfPicked(order.id, { userId: userId, role: Role.Staff }),
+      repository.shipIfPicked(order.id, { userId: userId, role: Role.Staff }),
     ]);
 
     const outcomes = results.map((result) => {
@@ -343,9 +386,12 @@ describe('sales order pick and ship (integration)', () => {
   it('ships a fractional quantity down to zero on hand', async () => {
     const bin = await stockedBin('fraction', '1.2500');
     const order = await allocatedOn(bin, '1.2500', 'fraction');
-    await pickSalesOrder.execute(order.id);
+    await pickSalesOrder.execute(order.id, { userId, role: Role.Staff });
 
-    const shipped = await shipSalesOrder.execute(order.id, userId);
+    const shipped = await shipSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(shipped.allocations[0].quantity).toBe('1.2500');
     const movement = await prisma.stockMovement.findUniqueOrThrow({
@@ -379,11 +425,17 @@ describe('sales order pick and ship (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId: productA, orderedQty: qty }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
-    const confirmed = await confirmSalesOrder.execute(created.order.id);
-    return allocateSalesOrder.execute(confirmed.id, userId);
+    const confirmed = await confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
+    return allocateSalesOrder.execute(confirmed.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
   }
 
   async function setBalance(
@@ -454,7 +506,7 @@ describe('sales order pick and ship (integration)', () => {
       locationId: location.id,
       quantityDelta: quantity,
       reasonCode: 'FOUND',
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-recv-${key}`,
     });
     return { productId: product, locationId: location.id };
@@ -469,11 +521,17 @@ describe('sales order pick and ship (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId: bin.productId, orderedQty: qty }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
-    const confirmed = await confirmSalesOrder.execute(created.order.id);
-    return allocateSalesOrder.execute(confirmed.id, userId);
+    const confirmed = await confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
+    return allocateSalesOrder.execute(confirmed.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
   }
 
   async function expectLedger(

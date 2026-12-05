@@ -15,6 +15,7 @@ import { CreatePurchaseOrderUseCase } from '../../application/inbound/create-pur
 import { GetPurchaseOrderUseCase } from '../../application/inbound/get-purchase-order.use-case';
 import { ListPurchaseOrdersUseCase } from '../../application/inbound/list-purchase-orders.use-case';
 import { SubmitPurchaseOrderUseCase } from '../../application/inbound/submit-purchase-order.use-case';
+import { toAuditActor } from '../common/to-audit-actor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -46,7 +47,7 @@ export class PurchaseOrdersController {
       supplierId: dto.supplierId,
       expectedAt: dto.expectedAt,
       lines: dto.lines,
-      createdByUserId: user.userId,
+      actor: toAuditActor(user),
       idempotencyKey: idempotencyKey ?? '',
     });
     res.status(result.replayed ? 200 : 201);
@@ -55,14 +56,14 @@ export class PurchaseOrdersController {
 
   @Post(':id/submit')
   @RequirePermissions('inbound:write')
-  submit(@Param('id') id: string) {
-    return this.submitPurchaseOrder.execute(id);
+  submit(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.submitPurchaseOrder.execute(id, toAuditActor(user));
   }
 
   @Post(':id/cancel')
   @RequirePermissions('inbound:write')
-  cancel(@Param('id') id: string) {
-    return this.cancelPurchaseOrder.execute(id);
+  cancel(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.cancelPurchaseOrder.execute(id, toAuditActor(user));
   }
 
   @Get()

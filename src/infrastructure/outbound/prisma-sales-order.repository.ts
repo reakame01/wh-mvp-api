@@ -4,6 +4,20 @@ import {
   type SalesOrder as PrismaSalesOrder,
   type SalesOrderLine as PrismaSalesOrderLine,
 } from '@prisma/client';
+import type { AuditActor } from '../../application/audit/audit-entry';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  salesOrderAllocatedSnapshot,
+  salesOrderCancelledSnapshot,
+  salesOrderConfirmedSnapshot,
+  salesOrderCreatedSnapshot,
+  salesOrderPickedSnapshot,
+  salesOrderShippedSnapshot,
+} from '../../application/audit/document-snapshots';
+import {
+  buildStockEffects,
+  type StockEffects,
+} from '../../application/audit/stock-effects';
 import {
   AllocateResult,
   CreateSalesOrderPersistInput,
@@ -30,6 +44,8 @@ import type {
   ShippedAllocation,
 } from '../../domain/outbound/sales-order';
 import { availableQuantity } from '../../domain/stock/stock-balance';
+import { readBalances } from '../audit/read-balances';
+import { writeAudit } from '../audit/write-audit';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseSort } from '../master-data/sort';
 
@@ -83,7 +99,7 @@ export class PrismaSalesOrderRepository
       } catch (error) {
         if (isIdempotencyConflict(error)) {
           const existing = await this.findByIdempotency(
-            input.createdByUserId,
+            input.actor.userId,
             input.idempotencyKey,
           );
           if (!existing) {
@@ -108,7 +124,10 @@ export class PrismaSalesOrderRepository
     return row ? mapOrder(row) : null;
   }
 
-  async confirmIfDraft(id: string): Promise<ConfirmResult | null> {
+  async confirmIfDraft(
+    id: string,
+    actor: AuditActor,
+  ): Promise<ConfirmResult | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
       if (status !== 'DRAFT') {
@@ -139,11 +158,23 @@ export class PrismaSalesOrderRepository
         data: { status: 'CONFIRMED' },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
-      return { ok: true, order: mapOrder(updated) };
+      const confirmed = mapOrder(updated);
+      const snapshot = salesOrderConfirmedSnapshot();
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['salesOrder.confirm'],
+        entityId: confirmed.id,
+        before: snapshot.before,
+        after: snapshot.after,
+      });
+      return { ok: true, order: confirmed };
     });
   }
 
-  async cancelIfAllowed(id: string): Promise<SalesOrder | null> {
+  async cancelIfAllowed(
+    id: string,
+    actor: AuditActor,
+  ): Promise<SalesOrder | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
       if (
@@ -154,19 +185,33 @@ export class PrismaSalesOrderRepository
       ) {
         return null;
       }
-      if (status === 'ALLOCATED' || status === 'PICKED') {
-        await releaseActiveAllocations(tx, id);
-      }
+      const effects =
+        status === 'ALLOCATED' || status === 'PICKED'
+          ? await releaseActiveAllocations(tx, id)
+          : null;
       const updated = await tx.salesOrder.update({
         where: { id },
         data: { status: 'CANCELLED' },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
-      return mapOrder(updated);
+      const cancelled = mapOrder(updated);
+      const snapshot = salesOrderCancelledSnapshot(status);
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['salesOrder.cancel'],
+        entityId: cancelled.id,
+        before: snapshot.before,
+        after: snapshot.after,
+        metadata: effects,
+      });
+      return cancelled;
     });
   }
 
-  async pickIfAllocated(id: string): Promise<SalesOrder | null> {
+  async pickIfAllocated(
+    id: string,
+    actor: AuditActor,
+  ): Promise<SalesOrder | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
       if (status !== 'ALLOCATED') {
@@ -177,13 +222,22 @@ export class PrismaSalesOrderRepository
         data: { status: 'PICKED' },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
-      return mapOrder(updated);
+      const picked = mapOrder(updated);
+      const snapshot = salesOrderPickedSnapshot();
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['salesOrder.pick'],
+        entityId: picked.id,
+        before: snapshot.before,
+        after: snapshot.after,
+      });
+      return picked;
     });
   }
 
   async shipIfPicked(
     id: string,
-    userId: string,
+    actor: AuditActor,
   ): Promise<SalesOrderShipment | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
@@ -197,6 +251,11 @@ export class PrismaSalesOrderRepository
       });
       // Same lock order as allocate and release: header, then balances.
       await lockAllocationBalances(tx, allocations);
+      const bins = allocations.map((allocation) => ({
+        productId: allocation.productId,
+        locationId: allocation.locationId,
+      }));
+      const before = await readBalances(tx, bins);
       const closedAt = new Date();
       const shipped: ShippedAllocation[] = [];
       for (const allocation of [...allocations].sort(compareAllocationRows)) {
@@ -206,7 +265,7 @@ export class PrismaSalesOrderRepository
             locationId: allocation.locationId,
             type: 'ISSUE',
             quantityDelta: allocation.quantity.negated(),
-            createdByUserId: userId,
+            createdByUserId: actor.userId,
             idempotencyKey: `ship:${allocation.id}`,
             stockAllocationId: allocation.id,
           },
@@ -238,13 +297,26 @@ export class PrismaSalesOrderRepository
         data: { status: 'SHIPPED' },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
       });
+      const snapshot = salesOrderShippedSnapshot();
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['salesOrder.ship'],
+        entityId: id,
+        before: snapshot.before,
+        after: snapshot.after,
+        metadata: buildStockEffects(
+          before,
+          await readBalances(tx, bins),
+          shipped.map((allocation) => allocation.movementId),
+        ),
+      });
       return { ...mapOrder(updated), allocations: shipped };
     });
   }
 
   async allocateIfConfirmed(
     id: string,
-    userId: string,
+    actor: AuditActor,
   ): Promise<AllocateResult | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
@@ -303,6 +375,11 @@ export class PrismaSalesOrderRepository
         return { ok: false, reason: 'insufficient' };
       }
 
+      const bins = plan.allocations.map((allocation) => ({
+        productId: allocation.productId,
+        locationId: allocation.locationId,
+      }));
+      const before = await readBalances(tx, bins);
       await tx.stockAllocation.createMany({
         data: plan.allocations.map((allocation) => ({
           salesOrderId: id,
@@ -311,7 +388,7 @@ export class PrismaSalesOrderRepository
           locationId: allocation.locationId,
           quantity: new Prisma.Decimal(allocation.quantity),
           status: 'ACTIVE',
-          createdByUserId: userId,
+          createdByUserId: actor.userId,
         })),
       });
       for (const allocation of plan.allocations) {
@@ -331,6 +408,15 @@ export class PrismaSalesOrderRepository
         where: { id },
         data: { status: 'ALLOCATED' },
         include: { lines: { orderBy: { lineNumber: 'asc' } } },
+      });
+      const snapshot = salesOrderAllocatedSnapshot();
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['salesOrder.allocate'],
+        entityId: id,
+        before: snapshot.before,
+        after: snapshot.after,
+        metadata: buildStockEffects(before, await readBalances(tx, bins), []),
       });
       return {
         ok: true,
@@ -432,7 +518,7 @@ export class PrismaSalesOrderRepository
         warehouseId: input.warehouseId,
         status: 'DRAFT',
         requestedShipAt: input.requestedShipAt,
-        createdByUserId: input.createdByUserId,
+        createdByUserId: input.actor.userId,
         idempotencyKey: input.idempotencyKey,
         lines: {
           create: input.lines.map((line, index) => ({
@@ -444,7 +530,23 @@ export class PrismaSalesOrderRepository
       },
       include: { lines: { orderBy: { lineNumber: 'asc' } } },
     });
-    return { ok: true, replayed: false, order: mapOrder(created) };
+    const order = mapOrder(created);
+    const snapshot = salesOrderCreatedSnapshot({
+      number: order.number,
+      customerId: order.customerId,
+      warehouseId: order.warehouseId,
+      status: order.status,
+      requestedShipAt: order.requestedShipAt,
+      lineCount: order.lines.length,
+    });
+    await writeAudit(tx, {
+      actor: input.actor,
+      ...AUDITED_WRITES['salesOrder.create'],
+      entityId: order.id,
+      before: snapshot.before,
+      after: snapshot.after,
+    });
+    return { ok: true, replayed: false, order };
   }
 }
 
@@ -613,14 +715,19 @@ async function lockAllocationBalances(
 async function releaseActiveAllocations(
   tx: Prisma.TransactionClient,
   salesOrderId: string,
-): Promise<void> {
+): Promise<StockEffects | null> {
   const allocations = await tx.stockAllocation.findMany({
     where: { salesOrderId, status: 'ACTIVE' },
   });
   if (allocations.length === 0) {
-    return;
+    return null;
   }
   await lockAllocationBalances(tx, allocations);
+  const bins = allocations.map((allocation) => ({
+    productId: allocation.productId,
+    locationId: allocation.locationId,
+  }));
+  const before = await readBalances(tx, bins);
   const closedAt = new Date();
   for (const allocation of allocations) {
     await tx.stockBalance.update({
@@ -637,6 +744,7 @@ async function releaseActiveAllocations(
       data: { status: 'RELEASED', closedAt },
     });
   }
+  return buildStockEffects(before, await readBalances(tx, bins), []);
 }
 
 function mapLine(row: PrismaSalesOrderLine): SalesOrderLine {

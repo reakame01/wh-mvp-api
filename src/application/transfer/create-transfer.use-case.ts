@@ -4,6 +4,7 @@ import {
   ProductNotFoundError,
   WarehouseNotFoundError,
 } from '../../domain/master-data/master-data.errors';
+import type { AuditActor } from '../audit/audit-entry';
 import type { StockTransfer } from '../../domain/transfer/stock-transfer';
 import {
   LocationInactiveError,
@@ -35,7 +36,7 @@ export type CreateTransferInput = {
   toWarehouseId: string;
   note?: string | null;
   lines: CreateTransferLineCommand[];
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
 };
 
@@ -62,7 +63,7 @@ export class CreateTransferUseCase {
     const lines = requireLines(input.lines);
 
     const existing = await this.transfers.findByIdempotency(
-      input.createdByUserId,
+      input.actor.userId,
       idempotencyKey,
     );
     if (existing) {
@@ -73,7 +74,7 @@ export class CreateTransferUseCase {
       fromWarehouseId,
       toWarehouseId,
       note,
-      createdByUserId: input.createdByUserId,
+      actor: input.actor,
       idempotencyKey,
       lines,
     });

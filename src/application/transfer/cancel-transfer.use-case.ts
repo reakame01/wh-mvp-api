@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import { nextStatusOnCancel } from '../../domain/transfer/stock-transfer';
 import type { StockTransfer } from '../../domain/transfer/stock-transfer';
 import {
@@ -17,13 +18,13 @@ export class CancelTransferUseCase {
     private readonly transfers: StockTransferTransitionPort,
   ) {}
 
-  async execute(id: string, userId: string): Promise<StockTransfer> {
+  async execute(id: string, actor: AuditActor): Promise<StockTransfer> {
     const current = await this.transfers.findById(id);
     if (!current) {
       throw new TransferNotFoundError();
     }
     nextStatusOnCancel(current.status);
-    const updated = await this.transfers.cancelIfDraft(id, userId);
+    const updated = await this.transfers.cancelIfDraft(id, actor);
     if (!updated) {
       throw new TransferInvalidTransitionError();
     }

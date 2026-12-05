@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   LocationNotFoundError,
   ProductNotFoundError,
@@ -10,6 +11,8 @@ import {
 } from '../../domain/stock/stock.errors';
 import { StockLedgerRepositoryPort } from './ports/stock-ledger.repository.port';
 import { RecordAdjustmentUseCase } from './record-adjustment.use-case';
+
+const actor = { userId: 'u1', role: Role.Staff };
 
 const movement = {
   id: 'm1',
@@ -44,7 +47,7 @@ describe('RecordAdjustmentUseCase', () => {
       locationId: 'l1',
       quantityDelta: '5',
       reasonCode: 'MISCOUNT',
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: ' key-1 ',
     });
 
@@ -66,7 +69,7 @@ describe('RecordAdjustmentUseCase', () => {
       quantityDelta: '5.5',
       reasonCode: 'found',
       note: '  ',
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-2',
     });
 
@@ -76,10 +79,14 @@ describe('RecordAdjustmentUseCase', () => {
       quantityDelta: '5.5000',
       reasonCode: 'FOUND',
       note: null,
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-2',
     });
     expect(actual.replayed).toBe(false);
+    expect(ledger.findMovementByIdempotency).toHaveBeenCalledWith(
+      'u1',
+      'key-2',
+    );
   });
 
   it('rejects blank idempotency key and zero delta', async () => {
@@ -89,7 +96,7 @@ describe('RecordAdjustmentUseCase', () => {
         locationId: 'l1',
         quantityDelta: '1',
         reasonCode: 'LOST',
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: '  ',
       }),
     ).rejects.toBeInstanceOf(InvalidStockInputError);
@@ -100,7 +107,7 @@ describe('RecordAdjustmentUseCase', () => {
         locationId: 'l1',
         quantityDelta: '0',
         reasonCode: 'LOST',
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'k',
       }),
     ).rejects.toBeInstanceOf(InvalidStockInputError);
@@ -157,7 +164,7 @@ function baseInput() {
     locationId: 'l1',
     quantityDelta: '1',
     reasonCode: 'DAMAGED',
-    createdByUserId: 'u1',
+    actor,
     idempotencyKey: 'k',
   };
 }

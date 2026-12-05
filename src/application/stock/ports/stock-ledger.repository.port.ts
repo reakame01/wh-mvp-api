@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import type { AdjustmentReasonCode } from '../../../domain/stock/adjustment-reason';
 import type { StockBalance } from '../../../domain/stock/stock-balance';
 import type {
@@ -13,7 +14,7 @@ export type RecordAdjustmentPersistInput = {
   quantityDelta: string;
   reasonCode: AdjustmentReasonCode;
   note: string | null;
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
 };
 

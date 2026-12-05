@@ -109,16 +109,40 @@ Schema: append-only `stock_movements` + `stock_balances` projection (ADR 0003).
 - Response `available` = `onHand - reserved` (derived; Stage 3 `reserved` is always `0`)
 - DB CHECKs + immutability trigger on movements
 
-## Audit log (Stage 7.2)
+## Audit log (Stage 7.2–7.3)
 
-`audit_logs` is append-only. A database trigger rejects `UPDATE` and `DELETE` with `AUDIT_LOG_IMMUTABLE`. The actor's role is copied onto the row at write time. `audit:read` is granted to Manager and Admin only (re-run `npm run prisma:seed` on an existing database to grant it).
+`audit_logs` is append-only. A database trigger rejects `UPDATE` and `DELETE` with `AUDIT_LOG_IMMUTABLE`. The actor's role is copied from the JWT at write time. `audit:read` is granted to Manager and Admin only (re-run `npm run prisma:seed` on an existing database to grant it).
 
 | Method | Path | Permission | Notes |
 |--------|------|------------|-------|
 | GET | `/audit-logs` | `audit:read` | filters `entityType`, `entityId`, `actorUserId`, `action`, `requestId`, `from` (inclusive), `to` (exclusive); sort `occurredAt` (default desc) |
 | GET | `/audit-logs/:id` | `audit:read` | `404 AUDIT_LOG_NOT_FOUND` |
 
-Business writes do not record audit rows yet. That starts in slices 7.3 and 7.4, so a database with no test rows returns an empty list.
+A successful stock or document write inserts exactly one audit row in the same transaction. A replay or a rejected request inserts none. `writeAudit` rejects an action that does not belong to the entity type (`AUDIT_ACTION_ENTITY_MISMATCH`) and rolls the transaction back.
+
+| Write | Action |
+|-------|--------|
+| Adjustment | `STOCK_ADJUSTED` |
+| Purchase order create / submit / cancel | `PURCHASE_ORDER_CREATED` / `SUBMITTED` / `CANCELLED` |
+| Goods receipt | `GOODS_RECEIPT_RECORDED` |
+| Sales order create / confirm / allocate / pick / ship / cancel | `SALES_ORDER_CREATED` / `CONFIRMED` / `ALLOCATED` / `PICKED` / `SHIPPED` / `CANCELLED` |
+| Transfer create / dispatch / receive / cancel | `STOCK_TRANSFER_CREATED` / `DISPATCHED` / `RECEIVED` / `CANCELLED` |
+
+Writes that post a movement or change `reserved` store stock effects. One entry per bin, sorted by `productId` then `locationId`. Quantities are 4-place strings. A bin created in that write starts from zero.
+
+```json
+"metadata": {
+  "balances": [
+    {
+      "productId": "…",
+      "locationId": "…",
+      "before": { "onHand": "10.0000", "reserved": "2.0000" },
+      "after": { "onHand": "7.0000", "reserved": "2.0000" }
+    }
+  ],
+  "movementIds": ["…"]
+}
+```
 
 ## Observability (Stage 7.1)
 

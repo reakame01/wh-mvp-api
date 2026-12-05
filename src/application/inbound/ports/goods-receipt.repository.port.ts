@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import type { PurchaseOrderStatus } from '../../../domain/inbound/purchase-order';
 
 export const GOODS_RECEIPT_REPOSITORY = Symbol('GOODS_RECEIPT_REPOSITORY');
@@ -31,7 +32,7 @@ export type RecordGoodsReceiptLineInput = {
 
 export type RecordGoodsReceiptInput = {
   purchaseOrderId: string;
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
   lines: RecordGoodsReceiptLineInput[];
 };

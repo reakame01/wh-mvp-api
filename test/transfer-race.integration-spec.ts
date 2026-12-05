@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { AllocateSalesOrderUseCase } from '../src/application/outbound/allocate-sales-order.use-case';
 import { ConfirmSalesOrderUseCase } from '../src/application/outbound/confirm-sales-order.use-case';
@@ -140,8 +141,14 @@ describe('transfer race (integration)', () => {
     const order = await confirmed(source.productId, '1.0000', 'vs-so');
 
     const settled = await Promise.allSettled([
-      dispatchTransfer.execute(transfer.id, userId),
-      allocateSalesOrder.execute(order.id, userId),
+      dispatchTransfer.execute(transfer.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
+      allocateSalesOrder.execute(order.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
     ]);
     const failures = settled.flatMap((result) =>
       result.status === 'rejected' ? [result.reason as unknown] : [],
@@ -280,8 +287,14 @@ describe('transfer race (integration)', () => {
       ]);
 
       const settled = await Promise.allSettled([
-        dispatchTransfer.execute(transfer.id, userId),
-        allocateSalesOrder.execute(order.id, userId),
+        dispatchTransfer.execute(transfer.id, {
+          userId: userId,
+          role: Role.Staff,
+        }),
+        allocateSalesOrder.execute(order.id, {
+          userId: userId,
+          role: Role.Staff,
+        }),
       ]);
       const failures = settled.flatMap((result) =>
         result.status === 'rejected' ? [result.reason as unknown] : [],
@@ -357,7 +370,10 @@ describe('transfer race (integration)', () => {
     const source = await stocked('2.0000');
     const dest = await placeBin();
     const held = await confirmed(source.productId, '1.0000', 'held');
-    const allocated = await allocateSalesOrder.execute(held.id, userId);
+    const allocated = await allocateSalesOrder.execute(held.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
     expect(allocated.status).toBe('ALLOCATED');
     const first = await draft('held-a', [
       line(source.productId, source.locationId, dest, '1.0000'),
@@ -382,10 +398,13 @@ describe('transfer race (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
-    return confirmSalesOrder.execute(created.order.id);
+    return confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
   }
 
   async function confirmedLines(
@@ -396,10 +415,13 @@ describe('transfer race (integration)', () => {
       customerId,
       warehouseId,
       lines,
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
-    return confirmSalesOrder.execute(created.order.id);
+    return confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
   }
 
   async function createProduct() {
@@ -427,7 +449,7 @@ describe('transfer race (integration)', () => {
       locationId,
       quantityDelta: quantity,
       reasonCode: 'FOUND',
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-recv-${key}`,
     });
   }
@@ -473,7 +495,7 @@ describe('transfer race (integration)', () => {
       fromWarehouseId: warehouseId,
       toWarehouseId: warehouseId,
       lines,
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
     return created.transfer;
@@ -481,7 +503,9 @@ describe('transfer race (integration)', () => {
 
   async function raceDispatch(ids: string[]) {
     const settled = await Promise.allSettled(
-      ids.map((id) => dispatchTransfer.execute(id, userId)),
+      ids.map((id) =>
+        dispatchTransfer.execute(id, { userId: userId, role: Role.Staff }),
+      ),
     );
     return {
       winners: settled.flatMap((result) =>

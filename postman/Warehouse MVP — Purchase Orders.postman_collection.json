@@ -457,6 +457,51 @@
           ]
         }
       }
+    },
+    {
+      "name": "Audit trail submitted purchase order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('created then submitted', () => pm.expect(body.data.map((row) => row.action)).to.eql(['PURCHASE_ORDER_CREATED', 'PURCHASE_ORDER_SUBMITTED']));",
+              "pm.test('actor role', () => pm.expect(body.data.every((row) => row.actor.role === 'Admin')).to.eql(true));",
+              "pm.test('no stock metadata', () => pm.expect(body.data.every((row) => row.metadata === null)).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/audit-logs?entityId={{purchaseOrderId}}&sort=occurredAt:asc&pageSize=20"
+      }
+    },
+    {
+      "name": "Audit trail cancelled purchase order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('created then cancelled', () => pm.expect(body.data.map((row) => row.action)).to.eql(['PURCHASE_ORDER_CREATED', 'PURCHASE_ORDER_CANCELLED']));",
+              "pm.test('actor role', () => pm.expect(body.data.every((row) => row.actor.role === 'Admin')).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/audit-logs?entityId={{cancelPurchaseOrderId}}&sort=occurredAt:asc&pageSize=20"
+      }
     }
   ]
 }

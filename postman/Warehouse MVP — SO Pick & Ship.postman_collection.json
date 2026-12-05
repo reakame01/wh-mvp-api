@@ -591,6 +591,34 @@
           }
         }
       ]
+    },
+    {
+      "name": "Audit trail",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/audit-logs?entityId={{salesOrderId}}&sort=occurredAt:asc&pageSize=20"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('actions in order', () => pm.expect(body.data.map((row) => row.action)).to.eql(['SALES_ORDER_CREATED', 'SALES_ORDER_CONFIRMED', 'SALES_ORDER_ALLOCATED', 'SALES_ORDER_PICKED', 'SALES_ORDER_SHIPPED']));",
+              "pm.test('actor roles', () => pm.expect(body.data.map((row) => row.actor.role)).to.eql(['Admin', 'Admin', 'Admin', 'Staff', 'Staff']));",
+              "const allocated = body.data.find((row) => row.action === 'SALES_ORDER_ALLOCATED');",
+              "pm.test('allocate balances', () => pm.expect(allocated.metadata.balances).to.have.lengthOf(1));",
+              "pm.test('allocate has no movements', () => pm.expect(allocated.metadata.movementIds).to.eql([]));",
+              "const shipped = body.data.find((row) => row.action === 'SALES_ORDER_SHIPPED');",
+              "pm.test('ship balances', () => pm.expect(shipped.metadata.balances).to.have.lengthOf(1));",
+              "pm.test('ship movement', () => pm.expect(shipped.metadata.movementIds).to.have.lengthOf(1));"
+            ]
+          }
+        }
+      ]
     }
   ],
   "variable": [{ "key": "baseUrl", "value": "http://localhost:3000" }]

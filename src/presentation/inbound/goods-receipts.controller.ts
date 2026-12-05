@@ -13,6 +13,7 @@ import type { Response } from 'express';
 import { GetGoodsReceiptUseCase } from '../../application/inbound/get-goods-receipt.use-case';
 import { ListGoodsReceiptsUseCase } from '../../application/inbound/list-goods-receipts.use-case';
 import { RecordGoodsReceiptUseCase } from '../../application/inbound/record-goods-receipt.use-case';
+import { toAuditActor } from '../common/to-audit-actor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -41,7 +42,7 @@ export class GoodsReceiptsController {
     const result = await this.recordGoodsReceipt.execute({
       purchaseOrderId: dto.purchaseOrderId,
       lines: dto.lines,
-      createdByUserId: user.userId,
+      actor: toAuditActor(user),
       idempotencyKey: idempotencyKey ?? '',
     });
     res.status(result.replayed ? 200 : 201);

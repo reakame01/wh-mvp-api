@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { CancelTransferUseCase } from '../src/application/transfer/cancel-transfer.use-case';
 import { CreateTransferUseCase } from '../src/application/transfer/create-transfer.use-case';
@@ -163,7 +164,12 @@ describe('transfers (integration)', () => {
     await prisma.warehouse.deleteMany({
       where: { id: { in: [fromWarehouseId, toWarehouseId] } },
     });
-    await prisma.user.deleteMany({ where: { id: userId } });
+    const auditRows = await prisma.auditLog.count({
+      where: { actorUserId: userId },
+    });
+    if (auditRows === 0) {
+      await prisma.user.deleteMany({ where: { id: userId } });
+    }
     await prisma.$disconnect();
   });
 
@@ -188,7 +194,7 @@ describe('transfers (integration)', () => {
           quantity: '1.5',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-create`,
     });
     createdTransferIds.push(created.transfer.id);
@@ -233,7 +239,7 @@ describe('transfers (integration)', () => {
           quantity: '1.0000',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-same-wh`,
     });
     createdTransferIds.push(created.transfer.id);
@@ -255,7 +261,7 @@ describe('transfers (integration)', () => {
           quantity: '1.0000',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-replay`,
     });
     createdTransferIds.push(first.transfer.id);
@@ -270,7 +276,7 @@ describe('transfers (integration)', () => {
           quantity: '9.0000',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-replay`,
     });
 
@@ -299,7 +305,7 @@ describe('transfers (integration)', () => {
             quantity: '1.0000',
           },
         ],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-${name}`,
       });
 
@@ -316,7 +322,7 @@ describe('transfers (integration)', () => {
       fromWarehouseId,
       toWarehouseId,
       note: null,
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-wrong-bin`,
       lines: [
         {
@@ -344,7 +350,7 @@ describe('transfers (integration)', () => {
       fromWarehouseId,
       toWarehouseId: fromWarehouseId,
       note: null,
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-inactive-bin`,
       lines: [
         {
@@ -375,12 +381,15 @@ describe('transfers (integration)', () => {
           quantity: '2.0000',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-cancel`,
     });
     createdTransferIds.push(created.transfer.id);
 
-    const cancelled = await cancelTransfer.execute(created.transfer.id, userId);
+    const cancelled = await cancelTransfer.execute(created.transfer.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(cancelled.status).toBe('CANCELLED');
     expect(cancelled.cancelledByUserId).toBe(userId);
@@ -400,14 +409,20 @@ describe('transfers (integration)', () => {
           quantity: '2.0000',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-cancel-race`,
     });
     createdTransferIds.push(created.transfer.id);
 
     const results = await Promise.allSettled([
-      cancelTransfer.execute(created.transfer.id, userId),
-      cancelTransfer.execute(created.transfer.id, userId),
+      cancelTransfer.execute(created.transfer.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
+      cancelTransfer.execute(created.transfer.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
     ]);
 
     const succeeded = results.filter((result) => result.status === 'fulfilled');
@@ -433,7 +448,7 @@ describe('transfers (integration)', () => {
           quantity: '4.0000',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-list`,
     });
     createdTransferIds.push(created.transfer.id);
@@ -448,7 +463,7 @@ describe('transfers (integration)', () => {
           quantity: '1.0000',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-decoy`,
     });
     createdTransferIds.push(decoy.transfer.id);
@@ -489,7 +504,7 @@ describe('transfers (integration)', () => {
             quantity: '5.0000',
           },
         ],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-race-key`,
       });
 
@@ -523,7 +538,7 @@ describe('transfers (integration)', () => {
             quantity: '1.0000',
           },
         ],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-wrong-bin-usecase`,
       }),
     ).rejects.toBeInstanceOf(TransferInvalidInputError);

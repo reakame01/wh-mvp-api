@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { CancelPurchaseOrderUseCase } from '../src/application/inbound/cancel-purchase-order.use-case';
 import { CreatePurchaseOrderUseCase } from '../src/application/inbound/create-purchase-order.use-case';
@@ -104,7 +105,7 @@ describe('goods receipts (integration)', () => {
           quantityReceived: '4',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-partial-grn`,
     });
 
@@ -144,7 +145,7 @@ describe('goods receipts (integration)', () => {
           quantityReceived: '6',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-full-1`,
     });
     const finished = await recordGoodsReceipt.execute({
@@ -156,7 +157,7 @@ describe('goods receipts (integration)', () => {
           quantityReceived: '4',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-full-2`,
     });
 
@@ -186,7 +187,7 @@ describe('goods receipts (integration)', () => {
             quantityReceived: '3',
           },
         ],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-over-grn`,
       }),
     ).rejects.toBeInstanceOf(InboundOverReceiptError);
@@ -223,7 +224,7 @@ describe('goods receipts (integration)', () => {
           quantityReceived: '1',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-replay-grn`,
     });
     const onHand = (
@@ -240,7 +241,7 @@ describe('goods receipts (integration)', () => {
           quantityReceived: '5',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-replay-grn`,
     });
 
@@ -256,7 +257,7 @@ describe('goods receipts (integration)', () => {
     const draft = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty: '1' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-draft`,
     });
     createdOrderIds.push(draft.order.id);
@@ -270,7 +271,7 @@ describe('goods receipts (integration)', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-draft-grn`,
       }),
     ).rejects.toBeInstanceOf(InboundInvalidTransitionError);
@@ -285,7 +286,7 @@ describe('goods receipts (integration)', () => {
           quantityReceived: '1',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-closed-grn`,
     });
     await expect(
@@ -298,7 +299,7 @@ describe('goods receipts (integration)', () => {
             quantityReceived: '1',
           },
         ],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-closed-again`,
       }),
     ).rejects.toBeInstanceOf(InboundInvalidTransitionError);
@@ -315,12 +316,12 @@ describe('goods receipts (integration)', () => {
           quantityReceived: '1',
         },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-cancel-grn`,
     });
 
     await expect(
-      cancelPurchaseOrder.execute(created.id),
+      cancelPurchaseOrder.execute(created.id, { userId, role: Role.Staff }),
     ).rejects.toBeInstanceOf(InboundInvalidTransitionError);
   });
 
@@ -336,7 +337,7 @@ describe('goods receipts (integration)', () => {
             quantityReceived: '6',
           },
         ],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-race-grn`,
       });
 
@@ -359,11 +360,14 @@ describe('goods receipts (integration)', () => {
     const created = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: key,
     });
     createdOrderIds.push(created.order.id);
-    await submitPurchaseOrder.execute(created.order.id);
+    await submitPurchaseOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
     return created.order;
   }
 });
