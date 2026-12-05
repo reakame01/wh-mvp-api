@@ -1,7 +1,19 @@
+export type StockHoldDetails = {
+  onHand: string;
+  reserved: string;
+  inTransit: string;
+};
+
+export type OpenPurchaseOrderDetails = {
+  count: number;
+  purchaseOrderIds: string[];
+};
+
 export class MasterDataError extends Error {
   constructor(
     public readonly code: string,
     message: string,
+    public readonly details?: StockHoldDetails | OpenPurchaseOrderDetails,
   ) {
     super(message);
     this.name = 'MasterDataError';
@@ -140,5 +152,35 @@ export class ProductSkuTakenError extends MasterDataError {
 export class ProductBarcodeTakenError extends MasterDataError {
   constructor() {
     super('PRODUCT_BARCODE_TAKEN', 'Product barcode is already in use');
+  }
+}
+
+export class ProductHasStockError extends MasterDataError {
+  constructor(details: StockHoldDetails) {
+    super(
+      'PRODUCT_HAS_STOCK',
+      'Product still has stock on hand, reserved, or in transit',
+      details,
+    );
+  }
+}
+
+export class LocationHasStockError extends MasterDataError {
+  constructor(details: StockHoldDetails) {
+    super(
+      'LOCATION_HAS_STOCK',
+      'Location still has stock on hand, reserved, or in transit to it',
+      details,
+    );
+  }
+}
+
+export class ProductHasOpenPurchaseOrdersError extends MasterDataError {
+  constructor(details: OpenPurchaseOrderDetails) {
+    super(
+      'PRODUCT_HAS_OPEN_PURCHASE_ORDERS',
+      'Product is still expected on open purchase orders',
+      details,
+    );
   }
 }

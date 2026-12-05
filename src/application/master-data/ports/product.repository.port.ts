@@ -55,6 +55,11 @@ export interface ProductRepositoryPort {
     input: ProductCreateInput,
     actor: AuditActor,
   ): Promise<CreateProductUnderCategoryResult>;
+  /**
+   * Throws ProductHasStockError or ProductHasOpenPurchaseOrdersError when
+   * `isActive: false` is applied to a product that is still active and still
+   * has stock or an open purchase order. The transaction rolls back.
+   */
   update(
     id: string,
     input: ProductUpdateInput,
@@ -62,6 +67,7 @@ export interface ProductRepositoryPort {
   ): Promise<Product | null>;
   /**
    * When activating or changing categoryId, lock target category and enforce active.
+   * Deactivation throws the same stock errors as `update`.
    */
   updateGuardingCategory(
     id: string,

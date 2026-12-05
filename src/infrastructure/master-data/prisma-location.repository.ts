@@ -17,9 +17,11 @@ import {
   UpdateLocationLockedResult,
 } from '../../application/master-data/ports/location.repository.port';
 import { writeAudit } from '../audit/write-audit';
+import { locationDeactivationBlock } from '../../domain/master-data/deactivation-guard';
 import { wouldCreateLocationCycle } from '../../domain/master-data/location-tree';
 import { Location } from '../../domain/master-data/location';
 import { PrismaService } from '../prisma/prisma.service';
+import { readLocationHold } from './deactivation-hold.queries';
 import { CODE_SORT_FIELDS, parseSort } from './sort';
 
 @Injectable()
@@ -179,12 +181,16 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
         return { ok: false, reason: 'warehouse_not_found' };
       }
 
-      await tx.$queryRaw`
-        SELECT id FROM locations WHERE id = ${id} FOR UPDATE
-      `;
+      const lockedRow = await lockLocation(tx, id);
+      if (!lockedRow) {
+        return { ok: false, reason: 'not_found' };
+      }
       const locked = await tx.location.findUnique({ where: { id } });
       if (!locked) {
         return { ok: false, reason: 'not_found' };
+      }
+      if (fields.isActive === false && lockedRow.isActive) {
+        await rejectLocationDeactivationWhenBlocked(tx, id);
       }
 
       const willBeActive =
@@ -244,8 +250,10 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
         return { ok: false, reason: 'warehouse_inactive' };
       }
 
-      await tx.$queryRaw`
-        SELECT id FROM locations
+      const lockedRows = await tx.$queryRaw<
+        Array<{ id: string; is_active: boolean }>
+      >`
+        SELECT id, is_active FROM locations
         WHERE warehouse_id = ${existing.warehouseId}
         ORDER BY id
         FOR UPDATE
@@ -276,6 +284,10 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
       if (!before) {
         return { ok: false, reason: 'not_found' };
       }
+      const lockedSelf = lockedRows.find((row) => row.id === id);
+      if (fields?.isActive === false && lockedSelf?.is_active) {
+        await rejectLocationDeactivationWhenBlocked(tx, id);
+      }
       const updated = await tx.location.update({
         where: { id },
         data: {
@@ -296,5 +308,26 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
       });
       return { ok: true, location: updated };
     });
+  }
+}
+
+async function lockLocation(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<{ isActive: boolean } | null> {
+  const rows = await tx.$queryRaw<Array<{ is_active: boolean }>>`
+    SELECT is_active FROM locations WHERE id = ${id} FOR UPDATE
+  `;
+  const row = rows[0];
+  return row ? { isActive: row.is_active } : null;
+}
+
+async function rejectLocationDeactivationWhenBlocked(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<void> {
+  const block = locationDeactivationBlock(await readLocationHold(tx, id));
+  if (block) {
+    throw block;
   }
 }

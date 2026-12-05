@@ -40,6 +40,10 @@ import {
 import { readBalances } from '../audit/read-balances';
 import { writeAudit } from '../audit/write-audit';
 import { parseSort } from '../master-data/sort';
+import {
+  lockLocationsForShare,
+  lockProductsForShare,
+} from '../prisma/master-row-locks';
 import { PrismaService } from '../prisma/prisma.service';
 
 const GOODS_RECEIPT_SEQUENCE_KEY = 'goods_receipt_seq';
@@ -228,26 +232,22 @@ export class PrismaGoodsReceiptRepository
       });
     }
 
-    const locationIds = [...new Set(accepted.map((line) => line.locationId))];
-    const locations = await tx.location.findMany({
-      where: { id: { in: locationIds } },
-    });
-    if (locations.length !== locationIds.length) {
-      return { ok: false, reason: 'location_not_found' };
-    }
-    if (locations.some((location) => !location.isActive)) {
-      return { ok: false, reason: 'location_inactive' };
-    }
-
     const productIds = [...new Set(accepted.map((line) => line.productId))];
-    const products = await tx.product.findMany({
-      where: { id: { in: productIds } },
-    });
+    const products = await lockProductsForShare(tx, productIds);
     if (products.length !== productIds.length) {
       return { ok: false, reason: 'product_not_found' };
     }
     if (products.some((product) => !product.isActive)) {
       return { ok: false, reason: 'product_inactive' };
+    }
+
+    const locationIds = [...new Set(accepted.map((line) => line.locationId))];
+    const locations = await lockLocationsForShare(tx, locationIds);
+    if (locations.length !== locationIds.length) {
+      return { ok: false, reason: 'location_not_found' };
+    }
+    if (locations.some((location) => !location.isActive)) {
+      return { ok: false, reason: 'location_inactive' };
     }
 
     const receivedByLine = new Map(
