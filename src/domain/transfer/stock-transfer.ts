@@ -59,9 +59,7 @@ export function nextStatusOnDispatch(
   return 'IN_TRANSIT';
 }
 
-export function nextStatusOnReceive(
-  status: StockTransferStatus,
-): 'RECEIVED' {
+export function nextStatusOnReceive(status: StockTransferStatus): 'RECEIVED' {
   if (status !== 'IN_TRANSIT') {
     throw new TransferInvalidTransitionError();
   }
