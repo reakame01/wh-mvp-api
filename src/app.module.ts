@@ -1,7 +1,13 @@
-import { Module } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { AuthModule } from './presentation/auth/auth.module';
+import { RequestIdMiddleware } from './presentation/common/middleware/request-id.middleware';
 import { HealthModule } from './presentation/health/health.module';
 import { InboundModule } from './presentation/inbound/inbound.module';
 import { MasterDataModule } from './presentation/master-data/master-data.module';
@@ -25,4 +31,11 @@ import { TransferModule } from './presentation/transfer/transfer.module';
     TransferModule,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestIdMiddleware).forRoutes({
+      path: '*path',
+      method: RequestMethod.ALL,
+    });
+  }
+}
