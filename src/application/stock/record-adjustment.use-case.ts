@@ -12,6 +12,7 @@ import {
   ProductInactiveForStockError,
   StockInsufficientError,
 } from '../../domain/stock/stock.errors';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   STOCK_LEDGER_REPOSITORY,
   type StockLedgerRepositoryPort,
@@ -23,7 +24,7 @@ export type RecordAdjustmentInput = {
   quantityDelta: string;
   reasonCode: string;
   note?: string | null;
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
 };
 
@@ -52,7 +53,7 @@ export class RecordAdjustmentUseCase {
     );
 
     const existing = await this.ledger.findMovementByIdempotency(
-      input.createdByUserId,
+      input.actor.userId,
       idempotencyKey,
     );
     if (existing) {
@@ -65,7 +66,7 @@ export class RecordAdjustmentUseCase {
       quantityDelta,
       reasonCode,
       note,
-      createdByUserId: input.createdByUserId,
+      actor: input.actor,
       idempotencyKey,
     });
 

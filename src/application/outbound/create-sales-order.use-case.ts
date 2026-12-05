@@ -11,6 +11,7 @@ import {
   ProductInactiveError,
   WarehouseInactiveError,
 } from '../../domain/outbound/outbound.errors';
+import type { AuditActor } from '../audit/audit-entry';
 import type { SalesOrder } from '../../domain/outbound/sales-order';
 import {
   formatScaledToDecimalString,
@@ -32,7 +33,7 @@ export type CreateSalesOrderInput = {
   warehouseId: string;
   requestedShipAt?: string | null;
   lines: CreateSalesOrderLineInput[];
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
 };
 
@@ -58,7 +59,7 @@ export class CreateSalesOrderUseCase {
     const requestedShipAt = parseRequestedShipAt(input.requestedShipAt);
 
     const existing = await this.orders.findByIdempotency(
-      input.createdByUserId,
+      input.actor.userId,
       idempotencyKey,
     );
     if (existing) {
@@ -69,7 +70,7 @@ export class CreateSalesOrderUseCase {
       customerId,
       warehouseId,
       requestedShipAt,
-      createdByUserId: input.createdByUserId,
+      actor: input.actor,
       idempotencyKey,
       lines,
     });

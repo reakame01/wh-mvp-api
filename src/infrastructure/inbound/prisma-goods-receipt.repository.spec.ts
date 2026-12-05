@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { InboundConcurrencyConflictError } from '../../domain/inbound/inbound.errors';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -17,7 +18,7 @@ describe('PrismaGoodsReceiptRepository', () => {
     await expect(
       repository.record({
         purchaseOrderId: 'po1',
-        createdByUserId: 'u1',
+        actor: { userId: 'u1', role: Role.Staff },
         idempotencyKey: 'key-1',
         lines: [
           {

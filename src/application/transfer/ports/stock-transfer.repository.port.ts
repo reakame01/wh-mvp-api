@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import type {
   StockTransfer,
   StockTransferHeader,
@@ -17,7 +18,7 @@ export type CreateTransferPersistInput = {
   fromWarehouseId: string;
   toWarehouseId: string;
   note: string | null;
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
   lines: CreateTransferLineInput[];
 };
@@ -48,7 +49,7 @@ export interface StockTransferRepositoryPort {
 
 export interface StockTransferTransitionPort {
   findById(id: string): Promise<StockTransfer | null>;
-  cancelIfDraft(id: string, userId: string): Promise<StockTransfer | null>;
+  cancelIfDraft(id: string, actor: AuditActor): Promise<StockTransfer | null>;
 }
 
 export type StockTransferListQuery = {
@@ -80,7 +81,10 @@ export interface StockTransferFulfilmentPort {
   findById(id: string): Promise<StockTransfer | null>;
   dispatchIfDraft(
     id: string,
-    userId: string,
+    actor: AuditActor,
   ): Promise<DispatchTransferResult | null>;
-  receiveIfInTransit(id: string, userId: string): Promise<StockTransfer | null>;
+  receiveIfInTransit(
+    id: string,
+    actor: AuditActor,
+  ): Promise<StockTransfer | null>;
 }

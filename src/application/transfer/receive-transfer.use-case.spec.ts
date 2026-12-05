@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   TransferInvalidTransitionError,
   TransferNotFoundError,
@@ -5,6 +6,8 @@ import {
 import type { StockTransfer } from '../../domain/transfer/stock-transfer';
 import { ReceiveTransferUseCase } from './receive-transfer.use-case';
 import type { StockTransferFulfilmentPort } from './ports/stock-transfer.repository.port';
+
+const actor = { userId: 'u9', role: Role.Staff };
 
 function transfer(status: StockTransfer['status']): StockTransfer {
   return {
@@ -43,16 +46,16 @@ describe('ReceiveTransferUseCase', () => {
     transfers.findById.mockResolvedValue(transfer('IN_TRANSIT'));
     transfers.receiveIfInTransit.mockResolvedValue(transfer('RECEIVED'));
 
-    const actual = await useCase.execute('tr1', 'u9');
+    const actual = await useCase.execute('tr1', actor);
 
     expect(actual.status).toBe('RECEIVED');
-    expect(transfers.receiveIfInTransit).toHaveBeenCalledWith('tr1', 'u9');
+    expect(transfers.receiveIfInTransit).toHaveBeenCalledWith('tr1', actor);
   });
 
   it('throws not found for an unknown id', async () => {
     transfers.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('trX', 'u9')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('trX', actor)).rejects.toBeInstanceOf(
       TransferNotFoundError,
     );
     expect(transfers.receiveIfInTransit).not.toHaveBeenCalled();
@@ -63,7 +66,7 @@ describe('ReceiveTransferUseCase', () => {
     async (status) => {
       transfers.findById.mockResolvedValue(transfer(status));
 
-      await expect(useCase.execute('tr1', 'u9')).rejects.toBeInstanceOf(
+      await expect(useCase.execute('tr1', actor)).rejects.toBeInstanceOf(
         TransferInvalidTransitionError,
       );
       expect(transfers.receiveIfInTransit).not.toHaveBeenCalled();
@@ -74,7 +77,7 @@ describe('ReceiveTransferUseCase', () => {
     transfers.findById.mockResolvedValue(transfer('IN_TRANSIT'));
     transfers.receiveIfInTransit.mockResolvedValue(null);
 
-    await expect(useCase.execute('tr1', 'u9')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('tr1', actor)).rejects.toBeInstanceOf(
       TransferInvalidTransitionError,
     );
   });

@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { RecordAdjustmentUseCase } from '../src/application/stock/record-adjustment.use-case';
 import { PrismaStockLedgerRepository } from '../src/infrastructure/stock/prisma-stock-ledger.repository';
@@ -78,7 +79,7 @@ describe('stock adjustment invariants (integration)', () => {
         locationId,
         quantityDelta: '-1',
         reasonCode: 'LOST',
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-neg-empty`,
       }),
     ).rejects.toBeInstanceOf(StockInsufficientError);
@@ -103,7 +104,7 @@ describe('stock adjustment invariants (integration)', () => {
       quantityDelta: '3',
       reasonCode: 'FOUND',
       note: 'seed for immutability',
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-seed`,
     });
     seedMovementId = seeded.movement.id;

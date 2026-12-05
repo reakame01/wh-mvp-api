@@ -16,6 +16,7 @@ import { DispatchTransferUseCase } from '../../application/transfer/dispatch-tra
 import { GetTransferUseCase } from '../../application/transfer/get-transfer.use-case';
 import { ListTransfersUseCase } from '../../application/transfer/list-transfers.use-case';
 import { ReceiveTransferUseCase } from '../../application/transfer/receive-transfer.use-case';
+import { toAuditActor } from '../common/to-audit-actor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -49,7 +50,7 @@ export class TransfersController {
       toWarehouseId: dto.toWarehouseId,
       note: dto.note,
       lines: dto.lines,
-      createdByUserId: user.userId,
+      actor: toAuditActor(user),
       idempotencyKey: idempotencyKey ?? '',
     });
     res.status(result.replayed ? 200 : 201);
@@ -59,19 +60,19 @@ export class TransfersController {
   @Post(':id/cancel')
   @RequirePermissions('transfer:write')
   cancel(@Param('id') id: string, @CurrentUser() user: RequestUser) {
-    return this.cancelTransfer.execute(id, user.userId);
+    return this.cancelTransfer.execute(id, toAuditActor(user));
   }
 
   @Post(':id/dispatch')
   @RequirePermissions('transfer:fulfil')
   dispatch(@Param('id') id: string, @CurrentUser() user: RequestUser) {
-    return this.dispatchTransfer.execute(id, user.userId);
+    return this.dispatchTransfer.execute(id, toAuditActor(user));
   }
 
   @Post(':id/receive')
   @RequirePermissions('transfer:fulfil')
   receive(@Param('id') id: string, @CurrentUser() user: RequestUser) {
-    return this.receiveTransfer.execute(id, user.userId);
+    return this.receiveTransfer.execute(id, toAuditActor(user));
   }
 
   @Get()

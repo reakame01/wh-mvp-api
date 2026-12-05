@@ -19,6 +19,7 @@ import { GetSalesOrderUseCase } from '../../application/outbound/get-sales-order
 import { ListSalesOrdersUseCase } from '../../application/outbound/list-sales-orders.use-case';
 import { PickSalesOrderUseCase } from '../../application/outbound/pick-sales-order.use-case';
 import { ShipSalesOrderUseCase } from '../../application/outbound/ship-sales-order.use-case';
+import { toAuditActor } from '../common/to-audit-actor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -55,7 +56,7 @@ export class SalesOrdersController {
       warehouseId: dto.warehouseId,
       requestedShipAt: dto.requestedShipAt,
       lines: dto.lines,
-      createdByUserId: user.userId,
+      actor: toAuditActor(user),
       idempotencyKey: idempotencyKey ?? '',
     });
     res.status(result.replayed ? 200 : 201);
@@ -64,32 +65,32 @@ export class SalesOrdersController {
 
   @Post(':id/confirm')
   @RequirePermissions('outbound:write')
-  confirm(@Param('id') id: string) {
-    return this.confirmSalesOrder.execute(id);
+  confirm(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.confirmSalesOrder.execute(id, toAuditActor(user));
   }
 
   @Post(':id/allocate')
   @RequirePermissions('outbound:write')
   allocate(@Param('id') id: string, @CurrentUser() user: RequestUser) {
-    return this.allocateSalesOrder.execute(id, user.userId);
+    return this.allocateSalesOrder.execute(id, toAuditActor(user));
   }
 
   @Post(':id/pick')
   @RequirePermissions('outbound:fulfil')
-  pick(@Param('id') id: string) {
-    return this.pickSalesOrder.execute(id);
+  pick(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.pickSalesOrder.execute(id, toAuditActor(user));
   }
 
   @Post(':id/ship')
   @RequirePermissions('outbound:fulfil')
   ship(@Param('id') id: string, @CurrentUser() user: RequestUser) {
-    return this.shipSalesOrder.execute(id, user.userId);
+    return this.shipSalesOrder.execute(id, toAuditActor(user));
   }
 
   @Post(':id/cancel')
   @RequirePermissions('outbound:write')
-  cancel(@Param('id') id: string) {
-    return this.cancelSalesOrder.execute(id);
+  cancel(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.cancelSalesOrder.execute(id, toAuditActor(user));
   }
 
   @Get()

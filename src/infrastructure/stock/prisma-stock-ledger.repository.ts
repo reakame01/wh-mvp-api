@@ -4,6 +4,9 @@ import {
   type StockBalance as PrismaStockBalance,
   type StockMovement as PrismaStockMovement,
 } from '@prisma/client';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import { adjustmentSnapshot } from '../../application/audit/document-snapshots';
+import { buildStockEffects } from '../../application/audit/stock-effects';
 import {
   RecordAdjustmentPersistInput,
   RecordAdjustmentPersistResult,
@@ -17,6 +20,8 @@ import {
 } from '../../domain/stock/quantity';
 import type { StockBalance } from '../../domain/stock/stock-balance';
 import type { StockMovement } from '../../domain/stock/stock-movement';
+import { readBalances } from '../audit/read-balances';
+import { writeAudit } from '../audit/write-audit';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseBalanceSort, parseMovementSort } from './stock-sort';
 
@@ -138,6 +143,11 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
           throw new InsufficientStockTxnError();
         }
         const nextOnHand = formatScaledToDecimalString(nextOnHandScaled);
+        const bin = {
+          productId: input.productId,
+          locationId: input.locationId,
+        };
+        const before = await readBalances(tx, [bin]);
 
         const created = await tx.stockMovement.create({
           data: {
@@ -147,7 +157,7 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
             quantityDelta: new Prisma.Decimal(input.quantityDelta),
             reasonCode: input.reasonCode,
             note: input.note,
-            createdByUserId: input.createdByUserId,
+            createdByUserId: input.actor.userId,
             idempotencyKey: input.idempotencyKey,
           },
         });
@@ -164,7 +174,20 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
           },
         });
 
-        return { ok: true, replayed: false, movement: mapMovement(created) };
+        const movement = mapMovement(created);
+        const snapshot = adjustmentSnapshot(movement);
+        await writeAudit(tx, {
+          actor: input.actor,
+          ...AUDITED_WRITES['stock.adjust'],
+          entityId: movement.id,
+          before: snapshot.before,
+          after: snapshot.after,
+          metadata: buildStockEffects(before, await readBalances(tx, [bin]), [
+            movement.id,
+          ]),
+        });
+
+        return { ok: true, replayed: false, movement };
       });
     } catch (error) {
       if (error instanceof InsufficientStockTxnError) {
@@ -175,7 +198,7 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
         error.code === 'P2002'
       ) {
         const existing = await this.findMovementByIdempotency(
-          input.createdByUserId,
+          input.actor.userId,
           input.idempotencyKey,
         );
         if (existing) {

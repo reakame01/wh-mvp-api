@@ -260,6 +260,33 @@
         },
         "url": "{{baseUrl}}/stock/adjustments"
       }
+    },
+    {
+      "name": "Audit trail",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('replay leaves one row', () => pm.expect(body.meta.total).to.eql(1));",
+              "pm.test('STOCK_ADJUSTED', () => pm.expect(body.data[0].action).to.eql('STOCK_ADJUSTED'));",
+              "pm.test('actor role', () => pm.expect(body.data[0].actor.role).to.eql('Admin'));",
+              "pm.test('stock effects', () => {",
+              "  pm.expect(body.data[0].metadata.balances).to.have.lengthOf(1);",
+              "  pm.expect(body.data[0].metadata.movementIds).to.eql([pm.environment.get('movementId')]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/audit-logs?entityId={{movementId}}&sort=occurredAt:asc&pageSize=20"
+      }
     }
   ]
 }

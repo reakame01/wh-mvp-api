@@ -4,6 +4,15 @@ import {
   type StockTransfer as PrismaStockTransfer,
   type StockTransferLine as PrismaStockTransferLine,
 } from '@prisma/client';
+import type { AuditActor } from '../../application/audit/audit-entry';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  stockTransferCancelledSnapshot,
+  stockTransferCreatedSnapshot,
+  stockTransferDispatchedSnapshot,
+  stockTransferReceivedSnapshot,
+} from '../../application/audit/document-snapshots';
+import { buildStockEffects } from '../../application/audit/stock-effects';
 import {
   CreateTransferPersistInput,
   CreateTransferPersistResult,
@@ -22,6 +31,8 @@ import type {
   StockTransferHeader,
   StockTransferLine,
 } from '../../domain/transfer/stock-transfer';
+import { readBalances } from '../audit/read-balances';
+import { writeAudit } from '../audit/write-audit';
 import { PrismaService } from '../prisma/prisma.service';
 import { parseSort } from '../master-data/sort';
 
@@ -85,7 +96,7 @@ export class PrismaStockTransferRepository
       } catch (error) {
         if (isIdempotencyConflict(error)) {
           const existing = await this.findByIdempotency(
-            input.createdByUserId,
+            input.actor.userId,
             input.idempotencyKey,
           );
           if (!existing) {
@@ -112,29 +123,42 @@ export class PrismaStockTransferRepository
 
   async cancelIfDraft(
     id: string,
-    userId: string,
+    actor: AuditActor,
   ): Promise<StockTransfer | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
       if (status !== 'DRAFT') {
         return null;
       }
+      const cancelledAt = new Date();
       const updated = await tx.stockTransfer.update({
         where: { id },
         data: {
           status: 'CANCELLED',
-          cancelledByUserId: userId,
-          cancelledAt: new Date(),
+          cancelledByUserId: actor.userId,
+          cancelledAt,
         },
         include: transferInclude,
       });
-      return mapTransfer(updated);
+      const transfer = mapTransfer(updated);
+      const snapshot = stockTransferCancelledSnapshot({
+        cancelledByUserId: actor.userId,
+        cancelledAt,
+      });
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['stockTransfer.cancel'],
+        entityId: transfer.id,
+        before: snapshot.before,
+        after: snapshot.after,
+      });
+      return transfer;
     });
   }
 
   async dispatchIfDraft(
     id: string,
-    userId: string,
+    actor: AuditActor,
   ): Promise<DispatchTransferResult | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
@@ -204,18 +228,25 @@ export class PrismaStockTransferRepository
         available.set(key, left - needed);
       }
 
+      const sourceBins = transfer.lines.map((line) => ({
+        productId: line.productId,
+        locationId: line.fromLocationId,
+      }));
+      const before = await readBalances(tx, sourceBins);
+      const movementIds: string[] = [];
       for (const line of transfer.lines) {
-        await tx.stockMovement.create({
+        const movement = await tx.stockMovement.create({
           data: {
             productId: line.productId,
             locationId: line.fromLocationId,
             type: 'TRANSFER_OUT',
             quantityDelta: line.quantity.negated(),
-            createdByUserId: userId,
+            createdByUserId: actor.userId,
             idempotencyKey: `transfer-out:${line.id}`,
             stockTransferLineId: line.id,
           },
         });
+        movementIds.push(movement.id);
         await tx.stockBalance.update({
           where: {
             productId_locationId: {
@@ -227,22 +258,40 @@ export class PrismaStockTransferRepository
         });
       }
 
+      const dispatchedAt = new Date();
       const updated = await tx.stockTransfer.update({
         where: { id },
         data: {
           status: 'IN_TRANSIT',
-          dispatchedByUserId: userId,
-          dispatchedAt: new Date(),
+          dispatchedByUserId: actor.userId,
+          dispatchedAt,
         },
         include: transferInclude,
       });
-      return { ok: true, transfer: mapTransfer(updated) };
+      const transferOut = mapTransfer(updated);
+      const snapshot = stockTransferDispatchedSnapshot({
+        dispatchedByUserId: actor.userId,
+        dispatchedAt,
+      });
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['stockTransfer.dispatch'],
+        entityId: transferOut.id,
+        before: snapshot.before,
+        after: snapshot.after,
+        metadata: buildStockEffects(
+          before,
+          await readBalances(tx, sourceBins),
+          movementIds,
+        ),
+      });
+      return { ok: true, transfer: transferOut };
     });
   }
 
   async receiveIfInTransit(
     id: string,
-    userId: string,
+    actor: AuditActor,
   ): Promise<StockTransfer | null> {
     return this.prisma.$transaction(async (tx) => {
       const status = await lockStatus(tx, id);
@@ -284,18 +333,21 @@ export class PrismaStockTransferRepository
         }
       }
 
+      const before = await readBalances(tx, destinations);
+      const movementIds: string[] = [];
       for (const line of transfer.lines) {
-        await tx.stockMovement.create({
+        const movement = await tx.stockMovement.create({
           data: {
             productId: line.productId,
             locationId: line.toLocationId,
             type: 'TRANSFER_IN',
             quantityDelta: line.quantity,
-            createdByUserId: userId,
+            createdByUserId: actor.userId,
             idempotencyKey: `transfer-in:${line.id}`,
             stockTransferLineId: line.id,
           },
         });
+        movementIds.push(movement.id);
         await tx.stockBalance.update({
           where: {
             productId_locationId: {
@@ -307,16 +359,34 @@ export class PrismaStockTransferRepository
         });
       }
 
+      const receivedAt = new Date();
       const updated = await tx.stockTransfer.update({
         where: { id },
         data: {
           status: 'RECEIVED',
-          receivedByUserId: userId,
-          receivedAt: new Date(),
+          receivedByUserId: actor.userId,
+          receivedAt,
         },
         include: transferInclude,
       });
-      return mapTransfer(updated);
+      const received = mapTransfer(updated);
+      const snapshot = stockTransferReceivedSnapshot({
+        receivedByUserId: actor.userId,
+        receivedAt,
+      });
+      await writeAudit(tx, {
+        actor,
+        ...AUDITED_WRITES['stockTransfer.receive'],
+        entityId: received.id,
+        before: snapshot.before,
+        after: snapshot.after,
+        metadata: buildStockEffects(
+          before,
+          await readBalances(tx, destinations),
+          movementIds,
+        ),
+      });
+      return received;
     });
   }
 
@@ -428,7 +498,7 @@ export class PrismaStockTransferRepository
         toWarehouseId: input.toWarehouseId,
         status: 'DRAFT',
         note: input.note,
-        createdByUserId: input.createdByUserId,
+        createdByUserId: input.actor.userId,
         idempotencyKey: input.idempotencyKey,
         lines: {
           create: input.lines.map((line, index) => ({
@@ -442,7 +512,23 @@ export class PrismaStockTransferRepository
       },
       include: transferInclude,
     });
-    return { ok: true, replayed: false, transfer: mapTransfer(created) };
+    const transfer = mapTransfer(created);
+    const snapshot = stockTransferCreatedSnapshot({
+      number: transfer.number,
+      fromWarehouseId: transfer.fromWarehouseId,
+      toWarehouseId: transfer.toWarehouseId,
+      status: transfer.status,
+      note: transfer.note,
+      lineCount: transfer.lines.length,
+    });
+    await writeAudit(tx, {
+      actor: input.actor,
+      ...AUDITED_WRITES['stockTransfer.create'],
+      entityId: transfer.id,
+      before: snapshot.before,
+      after: snapshot.after,
+    });
+    return { ok: true, replayed: false, transfer };
   }
 }
 

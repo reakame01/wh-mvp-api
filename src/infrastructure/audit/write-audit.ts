@@ -1,7 +1,11 @@
 import { Prisma } from '@prisma/client';
 import type { AuditEntry } from '../../application/audit/audit-entry';
+import { isActionForEntityType } from '../../domain/audit/audit-action';
 import { findSecretKeys } from '../../domain/audit/audit-secret-keys';
-import { AuditSecretKeyRejectedError } from '../../domain/audit/audit.errors';
+import {
+  AuditActionEntityMismatchError,
+  AuditSecretKeyRejectedError,
+} from '../../domain/audit/audit.errors';
 import { requestContext } from '../observability/request-context';
 
 function toJson(
@@ -21,6 +25,10 @@ export async function writeAudit(
   tx: Prisma.TransactionClient,
   entry: AuditEntry,
 ): Promise<void> {
+  if (!isActionForEntityType(entry.entityType, entry.action)) {
+    throw new AuditActionEntityMismatchError(entry.action, entry.entityType);
+  }
+
   const forbidden = [
     ...findSecretKeys(entry.before),
     ...findSecretKeys(entry.after),

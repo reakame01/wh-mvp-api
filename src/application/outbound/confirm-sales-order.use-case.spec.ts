@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   CustomerInactiveError,
   OutboundInvalidTransitionError,
@@ -7,6 +8,8 @@ import {
 import type { SalesOrder } from '../../domain/outbound/sales-order';
 import { ConfirmSalesOrderUseCase } from './confirm-sales-order.use-case';
 import type { SalesOrderTransitionPort } from './ports/sales-order.repository.port';
+
+const actor = { userId: 'u1', role: Role.Staff };
 
 function salesOrder(status: SalesOrder['status']): SalesOrder {
   return {
@@ -47,16 +50,16 @@ describe('ConfirmSalesOrderUseCase', () => {
       order: salesOrder('CONFIRMED'),
     });
 
-    const actual = await useCase.execute('so1');
+    const actual = await useCase.execute('so1', actor);
 
     expect(actual.status).toBe('CONFIRMED');
-    expect(orders.confirmIfDraft).toHaveBeenCalledWith('so1');
+    expect(orders.confirmIfDraft).toHaveBeenCalledWith('so1', actor);
   });
 
   it('throws not found for an unknown id', async () => {
     orders.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('soX')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('soX', actor)).rejects.toBeInstanceOf(
       SalesOrderNotFoundError,
     );
     expect(orders.confirmIfDraft).not.toHaveBeenCalled();
@@ -65,7 +68,7 @@ describe('ConfirmSalesOrderUseCase', () => {
   it('rejects confirm from a non-draft status without writing', async () => {
     orders.findById.mockResolvedValue(salesOrder('CONFIRMED'));
 
-    await expect(useCase.execute('so1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
     expect(orders.confirmIfDraft).not.toHaveBeenCalled();
@@ -75,7 +78,7 @@ describe('ConfirmSalesOrderUseCase', () => {
     orders.findById.mockResolvedValue(salesOrder('DRAFT'));
     orders.confirmIfDraft.mockResolvedValue(null);
 
-    await expect(useCase.execute('so1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
   });
@@ -87,7 +90,7 @@ describe('ConfirmSalesOrderUseCase', () => {
       reason: 'customer_inactive',
     });
 
-    await expect(useCase.execute('so1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       CustomerInactiveError,
     );
 
@@ -96,7 +99,7 @@ describe('ConfirmSalesOrderUseCase', () => {
       reason: 'product_inactive',
     });
 
-    await expect(useCase.execute('so1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       ProductInactiveError,
     );
   });

@@ -1,5 +1,6 @@
 import { ArgumentsHost, HttpStatus } from '@nestjs/common';
 import {
+  AuditActionEntityMismatchError,
   AuditError,
   AuditInvalidFilterError,
   AuditLogNotFoundError,
@@ -51,5 +52,16 @@ describe('AuditExceptionFilter', () => {
         message: error.message,
       });
     }
+  });
+
+  it('maps an action/entity mismatch to 500', () => {
+    const error = new AuditActionEntityMismatchError('STOCK_ADJUSTED', 'AUTH');
+    const { host, status, json } = hostWithResponse();
+    filter.catch(error, host);
+    expect(status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
+    expect(json).toHaveBeenCalledWith({
+      code: 'AUDIT_ACTION_ENTITY_MISMATCH',
+      message: error.message,
+    });
   });
 });

@@ -1,4 +1,7 @@
-import { AuditSecretKeyRejectedError } from '../src/domain/audit/audit.errors';
+import {
+  AuditActionEntityMismatchError,
+  AuditSecretKeyRejectedError,
+} from '../src/domain/audit/audit.errors';
 import { Role } from '../src/domain/auth/role';
 import type { AuditEntry } from '../src/application/audit/audit-entry';
 import { writeAudit } from '../src/infrastructure/audit/write-audit';
@@ -141,6 +144,27 @@ describe('writeAudit (integration)', () => {
       actor_role: null,
       before_is_null: true,
     });
+  });
+
+  it('rolls the business write back when the action does not belong to the entity type', async () => {
+    const code = `${runId}-mis`.slice(0, 32);
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await tx.category.create({ data: { code, name: 'Mismatch' } });
+        await writeAudit(
+          tx,
+          entry({
+            action: 'STOCK_ADJUSTED',
+            entityType: 'AUTH',
+            entityId: `${runId}-mis`,
+          }),
+        );
+      }),
+    ).rejects.toBeInstanceOf(AuditActionEntityMismatchError);
+    expect(await prisma.category.findUnique({ where: { code } })).toBeNull();
+    expect(
+      await prisma.auditLog.findFirst({ where: { entityId: `${runId}-mis` } }),
+    ).toBeNull();
   });
 
   it('keeps the actor role copied at write time', async () => {

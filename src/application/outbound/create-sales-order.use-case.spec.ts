@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   CustomerNotFoundError,
   ProductNotFoundError,
@@ -13,6 +14,8 @@ import {
 import type { SalesOrder } from '../../domain/outbound/sales-order';
 import { CreateSalesOrderUseCase } from './create-sales-order.use-case';
 import type { SalesOrderRepositoryPort } from './ports/sales-order.repository.port';
+
+const actor = { userId: 'u1', role: Role.Staff };
 
 const order: SalesOrder = {
   id: 'so1',
@@ -50,7 +53,7 @@ describe('CreateSalesOrderUseCase', () => {
       customerId: 'other-customer',
       warehouseId: 'other-warehouse',
       lines: [{ productId: 'other-product', orderedQty: '1.0000' }],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: ' key-1 ',
     });
 
@@ -68,7 +71,7 @@ describe('CreateSalesOrderUseCase', () => {
       warehouseId: ' w1 ',
       requestedShipAt: '2026-12-10T00:00:00.000Z',
       lines: [{ productId: ' p1 ', orderedQty: '3' }],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
     });
 
@@ -76,7 +79,7 @@ describe('CreateSalesOrderUseCase', () => {
       customerId: 'c1',
       warehouseId: 'w1',
       requestedShipAt: new Date('2026-12-10T00:00:00.000Z'),
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
       lines: [{ productId: 'p1', orderedQty: '3.0000' }],
     });
@@ -92,7 +95,7 @@ describe('CreateSalesOrderUseCase', () => {
           { productId: 'p1', orderedQty: '1.0000' },
           { productId: 'p1', orderedQty: '2.0000' },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -105,7 +108,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: 'c1',
         warehouseId: 'w1',
         lines: [],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -115,7 +118,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: 'c1',
         warehouseId: 'w1',
         lines: [{ productId: 'p1', orderedQty: '0' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -125,7 +128,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: 'c1',
         warehouseId: 'w1',
         lines: [{ productId: 'p1', orderedQty: '1.00000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -135,7 +138,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: 'c1',
         warehouseId: 'w1',
         lines: [{ productId: 'p1', orderedQty: 'abc' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -188,7 +191,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: 'c1',
         warehouseId: 'w1',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: '   ',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -198,7 +201,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: 'c1',
         warehouseId: 'w1',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'k'.repeat(129),
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -209,7 +212,7 @@ describe('CreateSalesOrderUseCase', () => {
         warehouseId: 'w1',
         requestedShipAt: 'not-a-date',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -219,7 +222,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: ' ',
         warehouseId: 'w1',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -229,7 +232,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: 'c1',
         warehouseId: ' ',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -239,7 +242,7 @@ describe('CreateSalesOrderUseCase', () => {
         customerId: 'c1',
         warehouseId: 'w1',
         lines: [{ productId: 'p1', orderedQty: '-1' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(OutboundInvalidInputError);
@@ -255,7 +258,7 @@ describe('CreateSalesOrderUseCase', () => {
       warehouseId: 'w1',
       requestedShipAt: '',
       lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
     });
 
@@ -278,7 +281,7 @@ describe('CreateSalesOrderUseCase', () => {
       customerId: 'c1',
       warehouseId: 'w1',
       lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
     });
   }

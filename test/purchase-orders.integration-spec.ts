@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { CancelPurchaseOrderUseCase } from '../src/application/inbound/cancel-purchase-order.use-case';
 import { CreatePurchaseOrderUseCase } from '../src/application/inbound/create-purchase-order.use-case';
@@ -67,7 +68,12 @@ describe('purchase orders (integration)', () => {
     await prisma.product.deleteMany({ where: { id: productId } });
     await prisma.category.deleteMany({ where: { id: categoryId } });
     await prisma.supplier.deleteMany({ where: { id: supplierId } });
-    await prisma.user.deleteMany({ where: { id: userId } });
+    const auditRows = await prisma.auditLog.count({
+      where: { actorUserId: userId },
+    });
+    if (auditRows === 0) {
+      await prisma.user.deleteMany({ where: { id: userId } });
+    }
     await prisma.$disconnect();
   });
 
@@ -78,7 +84,7 @@ describe('purchase orders (integration)', () => {
     const created = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty: '4' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-create`,
     });
     createdOrderIds.push(created.order.id);
@@ -102,14 +108,14 @@ describe('purchase orders (integration)', () => {
     const first = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty: '1.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-replay`,
     });
     createdOrderIds.push(first.order.id);
     const second = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty: '9.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-replay`,
     });
 
@@ -126,12 +132,18 @@ describe('purchase orders (integration)', () => {
     const created = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty: '2.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-cancel`,
     });
     createdOrderIds.push(created.order.id);
-    const submitted = await submitPurchaseOrder.execute(created.order.id);
-    const cancelled = await cancelPurchaseOrder.execute(created.order.id);
+    const submitted = await submitPurchaseOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
+    const cancelled = await cancelPurchaseOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
 
     expect(submitted.status).toBe('ORDERED');
     expect(cancelled.status).toBe('CANCELLED');
@@ -141,11 +153,14 @@ describe('purchase orders (integration)', () => {
     const created = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty: '2.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-received`,
     });
     createdOrderIds.push(created.order.id);
-    await submitPurchaseOrder.execute(created.order.id);
+    await submitPurchaseOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
     await prisma.goodsReceipt.create({
       data: {
         number: `GRN-${runId}`.slice(0, 32),
@@ -156,7 +171,10 @@ describe('purchase orders (integration)', () => {
     });
 
     await expect(
-      cancelPurchaseOrder.execute(created.order.id),
+      cancelPurchaseOrder.execute(created.order.id, {
+        userId,
+        role: Role.Staff,
+      }),
     ).rejects.toBeInstanceOf(InboundInvalidTransitionError);
     const stored = await prisma.purchaseOrder.findUniqueOrThrow({
       where: { id: created.order.id },
@@ -168,14 +186,20 @@ describe('purchase orders (integration)', () => {
     const created = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty: '2.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-race`,
     });
     createdOrderIds.push(created.order.id);
 
     const results = await Promise.allSettled([
-      submitPurchaseOrder.execute(created.order.id),
-      submitPurchaseOrder.execute(created.order.id),
+      submitPurchaseOrder.execute(created.order.id, {
+        userId,
+        role: Role.Staff,
+      }),
+      submitPurchaseOrder.execute(created.order.id, {
+        userId,
+        role: Role.Staff,
+      }),
     ]);
 
     const succeeded = results.filter((result) => result.status === 'fulfilled');
@@ -192,7 +216,7 @@ describe('purchase orders (integration)', () => {
     const created = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty: '3.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-list`,
     });
     createdOrderIds.push(created.order.id);

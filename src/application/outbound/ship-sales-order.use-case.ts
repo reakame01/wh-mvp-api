@@ -3,6 +3,7 @@ import {
   OutboundInvalidTransitionError,
   SalesOrderNotFoundError,
 } from '../../domain/outbound/outbound.errors';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   nextStatusOnShip,
   type SalesOrderShipment,
@@ -19,13 +20,13 @@ export class ShipSalesOrderUseCase {
     private readonly orders: SalesOrderFulfilmentPort,
   ) {}
 
-  async execute(id: string, userId: string): Promise<SalesOrderShipment> {
+  async execute(id: string, actor: AuditActor): Promise<SalesOrderShipment> {
     const current = await this.orders.findById(id);
     if (!current) {
       throw new SalesOrderNotFoundError();
     }
     nextStatusOnShip(current.status);
-    const shipped = await this.orders.shipIfPicked(id, userId);
+    const shipped = await this.orders.shipIfPicked(id, actor);
     if (!shipped) {
       throw new OutboundInvalidTransitionError();
     }

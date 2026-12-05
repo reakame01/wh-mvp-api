@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   LocationNotFoundError,
   ProductNotFoundError,
@@ -28,7 +29,7 @@ import {
 export type RecordGoodsReceiptCommand = {
   purchaseOrderId: string;
   lines: RecordGoodsReceiptLineInput[];
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
 };
 
@@ -54,7 +55,7 @@ export class RecordGoodsReceiptUseCase {
     const lines = requireLines(input.lines);
 
     const existing = await this.receipts.findByIdempotency(
-      input.createdByUserId,
+      input.actor.userId,
       idempotencyKey,
     );
     if (existing) {
@@ -63,7 +64,7 @@ export class RecordGoodsReceiptUseCase {
 
     const result = await this.receipts.record({
       purchaseOrderId,
-      createdByUserId: input.createdByUserId,
+      actor: input.actor,
       idempotencyKey,
       lines,
     });

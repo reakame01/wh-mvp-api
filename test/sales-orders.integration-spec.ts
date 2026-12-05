@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { CancelSalesOrderUseCase } from '../src/application/outbound/cancel-sales-order.use-case';
 import { ConfirmSalesOrderUseCase } from '../src/application/outbound/confirm-sales-order.use-case';
@@ -82,7 +83,12 @@ describe('sales orders (integration)', () => {
     await prisma.category.deleteMany({ where: { id: categoryId } });
     await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
     await prisma.customer.deleteMany({ where: { id: customerId } });
-    await prisma.user.deleteMany({ where: { id: userId } });
+    const auditRows = await prisma.auditLog.count({
+      where: { actorUserId: userId },
+    });
+    if (auditRows === 0) {
+      await prisma.user.deleteMany({ where: { id: userId } });
+    }
     await prisma.$disconnect();
   });
 
@@ -98,7 +104,7 @@ describe('sales orders (integration)', () => {
         { productId, orderedQty: '3' },
         { productId: productId2, orderedQty: '1.5' },
       ],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-create`,
     });
     createdOrderIds.push(created.order.id);
@@ -130,7 +136,7 @@ describe('sales orders (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty: '1.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-replay`,
     });
     createdOrderIds.push(first.order.id);
@@ -138,7 +144,7 @@ describe('sales orders (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty: '9.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-replay`,
     });
 
@@ -157,7 +163,7 @@ describe('sales orders (integration)', () => {
         customerId,
         warehouseId,
         lines: [{ productId, orderedQty: '1.0000' }],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-${name}`,
       });
 
@@ -177,24 +183,31 @@ describe('sales orders (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty: '2.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-cancel-draft`,
     });
     createdOrderIds.push(draft.order.id);
-    const cancelled = await cancelSalesOrder.execute(draft.order.id);
+    const cancelled = await cancelSalesOrder.execute(draft.order.id, {
+      userId,
+      role: Role.Staff,
+    });
     expect(cancelled.status).toBe('CANCELLED');
 
     const confirmed = await createSalesOrder.execute({
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty: '2.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-cancel-confirmed`,
     });
     createdOrderIds.push(confirmed.order.id);
-    await confirmSalesOrder.execute(confirmed.order.id);
+    await confirmSalesOrder.execute(confirmed.order.id, {
+      userId,
+      role: Role.Staff,
+    });
     const cancelledConfirmed = await cancelSalesOrder.execute(
       confirmed.order.id,
+      { userId, role: Role.Staff },
     );
     expect(cancelledConfirmed.status).toBe('CANCELLED');
 
@@ -207,18 +220,21 @@ describe('sales orders (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty: '2.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-confirm-ok`,
     });
     createdOrderIds.push(ok.order.id);
-    const confirmed = await confirmSalesOrder.execute(ok.order.id);
+    const confirmed = await confirmSalesOrder.execute(ok.order.id, {
+      userId,
+      role: Role.Staff,
+    });
     expect(confirmed.status).toBe('CONFIRMED');
 
     const blocked = await createSalesOrder.execute({
       customerId,
       warehouseId,
       lines: [{ productId: productId2, orderedQty: '1.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-confirm-blocked`,
     });
     createdOrderIds.push(blocked.order.id);
@@ -226,7 +242,10 @@ describe('sales orders (integration)', () => {
       where: { id: productId2 },
       data: { isActive: false },
     });
-    const result = await repository.confirmIfDraft(blocked.order.id);
+    const result = await repository.confirmIfDraft(blocked.order.id, {
+      userId,
+      role: Role.Staff,
+    });
     expect(result).toEqual({ ok: false, reason: 'product_inactive' });
     const stored = await prisma.salesOrder.findUniqueOrThrow({
       where: { id: blocked.order.id },
@@ -243,14 +262,14 @@ describe('sales orders (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty: '2.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-confirm-race`,
     });
     createdOrderIds.push(created.order.id);
 
     const results = await Promise.allSettled([
-      confirmSalesOrder.execute(created.order.id),
-      confirmSalesOrder.execute(created.order.id),
+      confirmSalesOrder.execute(created.order.id, { userId, role: Role.Staff }),
+      confirmSalesOrder.execute(created.order.id, { userId, role: Role.Staff }),
     ]);
 
     const succeeded = results.filter((result) => result.status === 'fulfilled');
@@ -269,7 +288,7 @@ describe('sales orders (integration)', () => {
         customerId,
         warehouseId,
         lines: [{ productId, orderedQty: '5.0000' }],
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-race-key`,
       });
 
@@ -289,7 +308,7 @@ describe('sales orders (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty: '3.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-list`,
     });
     createdOrderIds.push(created.order.id);

@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   OutboundInvalidTransitionError,
   SalesOrderNotFoundError,
@@ -5,6 +6,8 @@ import {
 import type { SalesOrder } from '../../domain/outbound/sales-order';
 import { CancelSalesOrderUseCase } from './cancel-sales-order.use-case';
 import type { SalesOrderTransitionPort } from './ports/sales-order.repository.port';
+
+const actor = { userId: 'u1', role: Role.Staff };
 
 function salesOrder(status: SalesOrder['status']): SalesOrder {
   return {
@@ -44,17 +47,17 @@ describe('CancelSalesOrderUseCase', () => {
       orders.findById.mockResolvedValue(salesOrder(status));
       orders.cancelIfAllowed.mockResolvedValue(salesOrder('CANCELLED'));
 
-      const actual = await useCase.execute('so1');
+      const actual = await useCase.execute('so1', actor);
 
       expect(actual.status).toBe('CANCELLED');
-      expect(orders.cancelIfAllowed).toHaveBeenCalledWith('so1');
+      expect(orders.cancelIfAllowed).toHaveBeenCalledWith('so1', actor);
     },
   );
 
   it('throws not found for an unknown id', async () => {
     orders.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute('soX')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('soX', actor)).rejects.toBeInstanceOf(
       SalesOrderNotFoundError,
     );
     expect(orders.cancelIfAllowed).not.toHaveBeenCalled();
@@ -66,10 +69,10 @@ describe('CancelSalesOrderUseCase', () => {
       orders.findById.mockResolvedValue(salesOrder(status));
       orders.cancelIfAllowed.mockResolvedValue(salesOrder('CANCELLED'));
 
-      const actual = await useCase.execute('so1');
+      const actual = await useCase.execute('so1', actor);
 
       expect(actual.status).toBe('CANCELLED');
-      expect(orders.cancelIfAllowed).toHaveBeenCalledWith('so1');
+      expect(orders.cancelIfAllowed).toHaveBeenCalledWith('so1', actor);
     },
   );
 
@@ -78,7 +81,7 @@ describe('CancelSalesOrderUseCase', () => {
     async (status) => {
       orders.findById.mockResolvedValue(salesOrder(status));
 
-      await expect(useCase.execute('so1')).rejects.toBeInstanceOf(
+      await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
         OutboundInvalidTransitionError,
       );
       expect(orders.cancelIfAllowed).not.toHaveBeenCalled();
@@ -89,7 +92,7 @@ describe('CancelSalesOrderUseCase', () => {
     orders.findById.mockResolvedValue(salesOrder('DRAFT'));
     orders.cancelIfAllowed.mockResolvedValue(null);
 
-    await expect(useCase.execute('so1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('so1', actor)).rejects.toBeInstanceOf(
       OutboundInvalidTransitionError,
     );
   });

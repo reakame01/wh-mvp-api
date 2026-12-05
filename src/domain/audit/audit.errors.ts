@@ -20,6 +20,15 @@ export class AuditInvalidFilterError extends AuditError {
   }
 }
 
+export class AuditActionEntityMismatchError extends AuditError {
+  constructor(action: string, entityType: string) {
+    super(
+      'AUDIT_ACTION_ENTITY_MISMATCH',
+      `Audit action ${action} is not allowed for entity type ${entityType}`,
+    );
+  }
+}
+
 export class AuditSecretKeyRejectedError extends AuditError {
   constructor(keys: readonly string[]) {
     super(

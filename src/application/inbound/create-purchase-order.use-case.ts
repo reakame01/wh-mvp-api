@@ -9,6 +9,7 @@ import {
   ProductInactiveForInboundError,
   SupplierInactiveError,
 } from '../../domain/inbound/inbound.errors';
+import type { AuditActor } from '../audit/audit-entry';
 import type { PurchaseOrder } from '../../domain/inbound/purchase-order';
 import {
   formatScaledToDecimalString,
@@ -29,7 +30,7 @@ export type CreatePurchaseOrderInput = {
   supplierId: string;
   expectedAt?: string | null;
   lines: CreatePurchaseOrderLineInput[];
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
 };
 
@@ -56,7 +57,7 @@ export class CreatePurchaseOrderUseCase {
     const expectedAt = parseExpectedAt(input.expectedAt);
 
     const existing = await this.orders.findByIdempotency(
-      input.createdByUserId,
+      input.actor.userId,
       idempotencyKey,
     );
     if (existing) {
@@ -66,7 +67,7 @@ export class CreatePurchaseOrderUseCase {
     const result = await this.orders.create({
       supplierId,
       expectedAt,
-      createdByUserId: input.createdByUserId,
+      actor: input.actor,
       idempotencyKey,
       lines,
     });

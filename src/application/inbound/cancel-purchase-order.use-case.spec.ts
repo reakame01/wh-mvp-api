@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   InboundInvalidTransitionError,
   PurchaseOrderNotFoundError,
@@ -5,6 +6,8 @@ import {
 import type { PurchaseOrder } from '../../domain/inbound/purchase-order';
 import { CancelPurchaseOrderUseCase } from './cancel-purchase-order.use-case';
 import type { PurchaseOrderTransitionPort } from './ports/purchase-order.repository.port';
+
+const actor = { userId: 'u1', role: Role.Manager };
 
 function order(status: PurchaseOrder['status']): PurchaseOrder {
   return {
@@ -35,7 +38,7 @@ describe('CancelPurchaseOrderUseCase', () => {
     orders.findById.mockResolvedValue(order('DRAFT'));
     orders.cancelIfAllowed.mockResolvedValue(order('CANCELLED'));
 
-    const actual = await useCase.execute('po1');
+    const actual = await useCase.execute('po1', actor);
 
     expect(actual.status).toBe('CANCELLED');
     expect(orders.hasGoodsReceipt).not.toHaveBeenCalled();
@@ -46,7 +49,7 @@ describe('CancelPurchaseOrderUseCase', () => {
     orders.hasGoodsReceipt.mockResolvedValue(false);
     orders.cancelIfAllowed.mockResolvedValue(order('CANCELLED'));
 
-    const actual = await useCase.execute('po1');
+    const actual = await useCase.execute('po1', actor);
 
     expect(actual.status).toBe('CANCELLED');
     expect(orders.hasGoodsReceipt).toHaveBeenCalledWith('po1');
@@ -56,7 +59,7 @@ describe('CancelPurchaseOrderUseCase', () => {
     orders.findById.mockResolvedValue(order('ORDERED'));
     orders.hasGoodsReceipt.mockResolvedValue(true);
 
-    await expect(useCase.execute('po1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('po1', actor)).rejects.toBeInstanceOf(
       InboundInvalidTransitionError,
     );
     expect(orders.cancelIfAllowed).not.toHaveBeenCalled();
@@ -66,7 +69,7 @@ describe('CancelPurchaseOrderUseCase', () => {
     'rejects cancel from %s',
     async (status) => {
       orders.findById.mockResolvedValue(order(status));
-      await expect(useCase.execute('po1')).rejects.toBeInstanceOf(
+      await expect(useCase.execute('po1', actor)).rejects.toBeInstanceOf(
         InboundInvalidTransitionError,
       );
     },
@@ -76,14 +79,14 @@ describe('CancelPurchaseOrderUseCase', () => {
     orders.findById.mockResolvedValue(order('DRAFT'));
     orders.cancelIfAllowed.mockResolvedValue(null);
 
-    await expect(useCase.execute('po1')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('po1', actor)).rejects.toBeInstanceOf(
       InboundInvalidTransitionError,
     );
   });
 
   it('rejects an unknown purchase order', async () => {
     orders.findById.mockResolvedValue(null);
-    await expect(useCase.execute('missing')).rejects.toBeInstanceOf(
+    await expect(useCase.execute('missing', actor)).rejects.toBeInstanceOf(
       PurchaseOrderNotFoundError,
     );
   });

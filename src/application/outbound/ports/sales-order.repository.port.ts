@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import type {
   PickList,
   SalesOrder,
@@ -18,7 +19,7 @@ export type CreateSalesOrderPersistInput = {
   customerId: string;
   warehouseId: string;
   requestedShipAt: Date | null;
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
   lines: CreateSalesOrderLineInput[];
 };
@@ -53,8 +54,8 @@ export type ConfirmResult =
 
 export interface SalesOrderTransitionPort {
   findById(id: string): Promise<SalesOrder | null>;
-  confirmIfDraft(id: string): Promise<ConfirmResult | null>;
-  cancelIfAllowed(id: string): Promise<SalesOrder | null>;
+  confirmIfDraft(id: string, actor: AuditActor): Promise<ConfirmResult | null>;
+  cancelIfAllowed(id: string, actor: AuditActor): Promise<SalesOrder | null>;
 }
 
 export type SalesOrderListQuery = {
@@ -85,7 +86,7 @@ export interface SalesOrderAllocationPort {
   findById(id: string): Promise<SalesOrder | null>;
   allocateIfConfirmed(
     id: string,
-    userId: string,
+    actor: AuditActor,
   ): Promise<AllocateResult | null>;
 }
 
@@ -96,6 +97,9 @@ export interface SalesOrderPickListPort {
 /** Separate from the earlier ports so existing mocks stay valid. */
 export interface SalesOrderFulfilmentPort {
   findById(id: string): Promise<SalesOrder | null>;
-  pickIfAllocated(id: string): Promise<SalesOrder | null>;
-  shipIfPicked(id: string, userId: string): Promise<SalesOrderShipment | null>;
+  pickIfAllocated(id: string, actor: AuditActor): Promise<SalesOrder | null>;
+  shipIfPicked(
+    id: string,
+    actor: AuditActor,
+  ): Promise<SalesOrderShipment | null>;
 }

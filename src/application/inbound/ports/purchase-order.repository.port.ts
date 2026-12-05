@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import type {
   PurchaseOrder,
   PurchaseOrderHeader,
@@ -14,7 +15,7 @@ export type CreatePurchaseOrderLineInput = {
 export type CreatePurchaseOrderPersistInput = {
   supplierId: string;
   expectedAt: Date | null;
-  createdByUserId: string;
+  actor: AuditActor;
   idempotencyKey: string;
   lines: CreatePurchaseOrderLineInput[];
 };
@@ -43,8 +44,8 @@ export interface PurchaseOrderRepositoryPort {
 export interface PurchaseOrderTransitionPort {
   findById(id: string): Promise<PurchaseOrder | null>;
   hasGoodsReceipt(purchaseOrderId: string): Promise<boolean>;
-  submitIfDraft(id: string): Promise<PurchaseOrder | null>;
-  cancelIfAllowed(id: string): Promise<PurchaseOrder | null>;
+  submitIfDraft(id: string, actor: AuditActor): Promise<PurchaseOrder | null>;
+  cancelIfAllowed(id: string, actor: AuditActor): Promise<PurchaseOrder | null>;
 }
 
 export type PurchaseOrderListQuery = {

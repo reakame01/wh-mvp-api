@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { CreatePurchaseOrderUseCase } from '../src/application/inbound/create-purchase-order.use-case';
 import { RecordGoodsReceiptUseCase } from '../src/application/inbound/record-goods-receipt.use-case';
@@ -137,10 +138,13 @@ describe('goods receipt over-receipt race (integration)', () => {
     const created = await createPurchaseOrder.execute({
       supplierId,
       lines: [{ productId, orderedQty }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: key,
     });
-    await submitPurchaseOrder.execute(created.order.id);
+    await submitPurchaseOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
     return created.order;
   }
 
@@ -161,7 +165,7 @@ describe('goods receipt over-receipt race (integration)', () => {
               quantityReceived,
             },
           ],
-          createdByUserId: userId,
+          actor: { userId: userId, role: Role.Staff },
           idempotencyKey,
         }),
       ),

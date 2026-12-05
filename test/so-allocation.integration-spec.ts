@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { AllocateSalesOrderUseCase } from '../src/application/outbound/allocate-sales-order.use-case';
 import { CancelSalesOrderUseCase } from '../src/application/outbound/cancel-sales-order.use-case';
@@ -121,7 +122,12 @@ describe('sales order allocation (integration)', () => {
       await prisma.warehouse.deleteMany({
         where: { id: { in: [warehouseId, otherWarehouseId] } },
       });
-      await prisma.user.deleteMany({ where: { id: userId } });
+      const auditRows = await prisma.auditLog.count({
+        where: { actorUserId: userId },
+      });
+      if (auditRows === 0) {
+        await prisma.user.deleteMany({ where: { id: userId } });
+      }
     }
     await prisma.customer.deleteMany({ where: { id: customerId } });
     await prisma.$disconnect();
@@ -133,7 +139,10 @@ describe('sales order allocation (integration)', () => {
       'one-bin',
     );
 
-    const allocated = await allocateSalesOrder.execute(order.id, userId);
+    const allocated = await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(allocated.status).toBe('ALLOCATED');
     expect(allocated.allocations).toEqual([
@@ -161,7 +170,10 @@ describe('sales order allocation (integration)', () => {
       'two-bins',
     );
 
-    const allocated = await allocateSalesOrder.execute(order.id, userId);
+    const allocated = await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(allocated.allocations.map((row) => row.locationCode)).toEqual([
       'A-01',
@@ -186,7 +198,10 @@ describe('sales order allocation (integration)', () => {
       'two-lines',
     );
 
-    const allocated = await allocateSalesOrder.execute(order.id, userId);
+    const allocated = await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(allocated.allocations).toEqual([
       expect.objectContaining({
@@ -215,7 +230,10 @@ describe('sales order allocation (integration)', () => {
     );
 
     await expect(
-      allocateSalesOrder.execute(order.id, userId),
+      allocateSalesOrder.execute(order.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
     ).rejects.toBeInstanceOf(OutboundInsufficientStockError);
     expect(
       await prisma.stockAllocation.count({ where: { salesOrderId: order.id } }),
@@ -238,7 +256,10 @@ describe('sales order allocation (integration)', () => {
       'skip-bins',
     );
 
-    const allocated = await allocateSalesOrder.execute(order.id, userId);
+    const allocated = await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     expect(allocated.allocations).toEqual([
       expect.objectContaining({ locationId: locA01, quantity: '2.0000' }),
@@ -256,7 +277,10 @@ describe('sales order allocation (integration)', () => {
     );
 
     await expect(
-      allocateSalesOrder.execute(order.id, userId),
+      allocateSalesOrder.execute(order.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
     ).rejects.toBeInstanceOf(OutboundInsufficientStockError);
     expect(
       await prisma.stockBalance.findUnique({
@@ -272,13 +296,22 @@ describe('sales order allocation (integration)', () => {
       [{ productId: productA, orderedQty: '1.0000' }],
       'repeat',
     );
-    await allocateSalesOrder.execute(order.id, userId);
+    await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     await expect(
-      repository.allocateIfConfirmed(order.id, userId),
+      repository.allocateIfConfirmed(order.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
     ).resolves.toBeNull();
     await expect(
-      allocateSalesOrder.execute(order.id, userId),
+      allocateSalesOrder.execute(order.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
     ).rejects.toBeInstanceOf(OutboundInvalidTransitionError);
   });
 
@@ -294,7 +327,10 @@ describe('sales order allocation (integration)', () => {
 
     try {
       await expect(
-        allocateSalesOrder.execute(order.id, userId),
+        allocateSalesOrder.execute(order.id, {
+          userId: userId,
+          role: Role.Staff,
+        }),
       ).rejects.toBeInstanceOf(ProductInactiveError);
       expect(
         (await prisma.salesOrder.findUniqueOrThrow({ where: { id: order.id } }))
@@ -322,7 +358,10 @@ describe('sales order allocation (integration)', () => {
       ],
       'pick-list',
     );
-    await allocateSalesOrder.execute(order.id, userId);
+    await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
 
     const pickList = await getPickList.execute(order.id);
 
@@ -357,12 +396,18 @@ describe('sales order allocation (integration)', () => {
       [{ productId: productA, orderedQty: '2.0000' }],
       'release',
     );
-    await allocateSalesOrder.execute(order.id, userId);
+    await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
     const movements = await prisma.stockMovement.count({
       where: { productId: productA },
     });
 
-    const cancelled = await cancelSalesOrder.execute(order.id);
+    const cancelled = await cancelSalesOrder.execute(order.id, {
+      userId,
+      role: Role.Staff,
+    });
 
     expect(cancelled.status).toBe('CANCELLED');
     const rows = await prisma.stockAllocation.findMany({
@@ -385,13 +430,19 @@ describe('sales order allocation (integration)', () => {
       [{ productId: productA, orderedQty: '2.0000' }],
       'release-picked',
     );
-    await allocateSalesOrder.execute(order.id, userId);
+    await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
     await prisma.salesOrder.update({
       where: { id: order.id },
       data: { status: 'PICKED' },
     });
 
-    const cancelled = await cancelSalesOrder.execute(order.id);
+    const cancelled = await cancelSalesOrder.execute(order.id, {
+      userId,
+      role: Role.Staff,
+    });
 
     expect(cancelled.status).toBe('CANCELLED');
     const balance = await readBalance(productA, locA01);
@@ -409,7 +460,10 @@ describe('sales order allocation (integration)', () => {
       [{ productId: productA, orderedQty: '3.0000' }],
       'adjust-reserved',
     );
-    await allocateSalesOrder.execute(order.id, userId);
+    await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
     const adjust = new RecordAdjustmentUseCase(
       new PrismaStockLedgerRepository(prisma),
     );
@@ -423,7 +477,7 @@ describe('sales order allocation (integration)', () => {
         locationId: locA01,
         quantityDelta: '-3.0000',
         reasonCode: 'LOST',
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-cut-reserved`,
       }),
     ).rejects.toBeInstanceOf(StockInsufficientError);
@@ -442,7 +496,7 @@ describe('sales order allocation (integration)', () => {
       locationId: locA01,
       quantityDelta: '-2.0000',
       reasonCode: 'LOST',
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-down-to-reserved`,
     });
     expect((await readBalance(productA, locA01)).onHand).toBe('3.0000');
@@ -454,8 +508,11 @@ describe('sales order allocation (integration)', () => {
       [{ productId: productA, orderedQty: '1.0000' }],
       'pick-cancelled',
     );
-    await allocateSalesOrder.execute(order.id, userId);
-    await cancelSalesOrder.execute(order.id);
+    await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
+    await cancelSalesOrder.execute(order.id, { userId, role: Role.Staff });
 
     await expect(getPickList.execute(order.id)).resolves.toEqual({
       salesOrderId: order.id,
@@ -469,7 +526,10 @@ describe('sales order allocation (integration)', () => {
       [{ productId: productA, orderedQty: '3.0000' }],
       'adjust-up',
     );
-    await allocateSalesOrder.execute(order.id, userId);
+    await allocateSalesOrder.execute(order.id, {
+      userId: userId,
+      role: Role.Staff,
+    });
     const adjust = new RecordAdjustmentUseCase(
       new PrismaStockLedgerRepository(prisma),
     );
@@ -479,7 +539,7 @@ describe('sales order allocation (integration)', () => {
       locationId: locA01,
       quantityDelta: '1.0000',
       reasonCode: 'FOUND',
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-add-while-reserved`,
     });
 
@@ -495,12 +555,15 @@ describe('sales order allocation (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId: productA, orderedQty: '1.0000' }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-draft`,
     });
 
     await expect(
-      allocateSalesOrder.execute(created.order.id, userId),
+      allocateSalesOrder.execute(created.order.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
     ).rejects.toBeInstanceOf(OutboundInvalidTransitionError);
   });
 
@@ -568,10 +631,13 @@ describe('sales order allocation (integration)', () => {
       customerId,
       warehouseId,
       lines,
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
-    return confirmSalesOrder.execute(created.order.id);
+    return confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
   }
 
   async function expectProjection(

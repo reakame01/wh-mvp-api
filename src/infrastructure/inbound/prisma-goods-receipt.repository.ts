@@ -6,6 +6,15 @@ import {
   type PurchaseOrder as PrismaPurchaseOrder,
   type PurchaseOrderLine as PrismaPurchaseOrderLine,
 } from '@prisma/client';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  goodsReceiptSnapshot,
+  purchaseOrderStatusMetadata,
+} from '../../application/audit/document-snapshots';
+import {
+  buildStockEffects,
+  type BalanceSnapshot,
+} from '../../application/audit/stock-effects';
 import {
   GoodsReceipt,
   GoodsReceiptHeader,
@@ -28,6 +37,8 @@ import {
   formatScaledToDecimalString,
   parseDecimalStringToScaled,
 } from '../../domain/stock/quantity';
+import { readBalances } from '../audit/read-balances';
+import { writeAudit } from '../audit/write-audit';
 import { parseSort } from '../master-data/sort';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -131,7 +142,7 @@ export class PrismaGoodsReceiptRepository
         }
         if (isIdempotencyConflict(error)) {
           const existing = await this.findByIdempotency(
-            input.createdByUserId,
+            input.actor.userId,
             input.idempotencyKey,
           );
           if (!existing) {
@@ -164,7 +175,7 @@ export class PrismaGoodsReceiptRepository
     const committed = await tx.goodsReceipt.findUnique({
       where: {
         createdByUserId_idempotencyKey: {
-          createdByUserId: input.createdByUserId,
+          createdByUserId: input.actor.userId,
           idempotencyKey: input.idempotencyKey,
         },
       },
@@ -255,7 +266,7 @@ export class PrismaGoodsReceiptRepository
       data: {
         number,
         purchaseOrderId: input.purchaseOrderId,
-        createdByUserId: input.createdByUserId,
+        createdByUserId: input.actor.userId,
         idempotencyKey: input.idempotencyKey,
       },
     });
@@ -276,7 +287,7 @@ export class PrismaGoodsReceiptRepository
       include: RECEIPT_INCLUDE,
     });
 
-    await postLedger(tx, created, accepted, input.createdByUserId);
+    const ledger = await postLedger(tx, created, accepted, input.actor.userId);
 
     for (const line of accepted) {
       await tx.purchaseOrderLine.update({
@@ -287,6 +298,32 @@ export class PrismaGoodsReceiptRepository
     await tx.purchaseOrder.update({
       where: { id: input.purchaseOrderId },
       data: { status: nextStatus },
+    });
+
+    const snapshot = goodsReceiptSnapshot({
+      purchaseOrderId: input.purchaseOrderId,
+      lines: accepted.map((line) => ({
+        productId: line.productId,
+        locationId: line.locationId,
+        quantity: line.quantityReceived,
+      })),
+    });
+    const effects = buildStockEffects(
+      ledger.before,
+      ledger.after,
+      ledger.movementIds,
+    );
+    await writeAudit(tx, {
+      actor: input.actor,
+      ...AUDITED_WRITES['goodsReceipt.record'],
+      entityId: created.id,
+      before: snapshot.before,
+      after: snapshot.after,
+      metadata: {
+        purchaseOrderStatus: purchaseOrderStatusMetadata(status, nextStatus),
+        balances: effects.balances,
+        movementIds: effects.movementIds,
+      },
     });
 
     return {
@@ -310,7 +347,11 @@ async function postLedger(
     quantityReceived: string;
   }>,
   createdByUserId: string,
-): Promise<void> {
+): Promise<{
+  before: BalanceSnapshot[];
+  after: BalanceSnapshot[];
+  movementIds: string[];
+}> {
   const productByLine = new Map(
     accepted.map((line) => [line.purchaseOrderLineId, line.productId]),
   );
@@ -354,6 +395,8 @@ async function postLedger(
     );
   }
 
+  const before = await readBalances(tx, balanceKeys);
+  const movementIds: string[] = [];
   for (const line of receipt.lines) {
     const productId = productByLine.get(line.purchaseOrderLineId) ?? '';
     const mapKey = `${productId}\0${line.locationId}`;
@@ -366,7 +409,7 @@ async function postLedger(
     }
     const next = current + delta;
     onHand.set(mapKey, next);
-    await tx.stockMovement.create({
+    const movement = await tx.stockMovement.create({
       data: {
         productId,
         locationId: line.locationId,
@@ -379,6 +422,7 @@ async function postLedger(
         goodsReceiptLineId: line.id,
       },
     });
+    movementIds.push(movement.id);
     await tx.stockBalance.update({
       where: {
         productId_locationId: {
@@ -389,6 +433,11 @@ async function postLedger(
       data: { onHand: new Prisma.Decimal(formatScaledToDecimalString(next)) },
     });
   }
+  return {
+    before,
+    after: await readBalances(tx, balanceKeys),
+    movementIds,
+  };
 }
 
 async function nextGoodsReceiptNumber(

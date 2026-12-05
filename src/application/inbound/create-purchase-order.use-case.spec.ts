@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   ProductNotFoundError,
   SupplierNotFoundError,
@@ -11,6 +12,8 @@ import {
 import type { PurchaseOrder } from '../../domain/inbound/purchase-order';
 import { CreatePurchaseOrderUseCase } from './create-purchase-order.use-case';
 import type { PurchaseOrderRepositoryPort } from './ports/purchase-order.repository.port';
+
+const actor = { userId: 'u1', role: Role.Manager };
 
 const order: PurchaseOrder = {
   id: 'po1',
@@ -48,7 +51,7 @@ describe('CreatePurchaseOrderUseCase', () => {
       supplierId: 'other-supplier',
       expectedAt: '2026-12-20T00:00:00.000Z',
       lines: [{ productId: 'other-product', orderedQty: '1.0000' }],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: ' key-1 ',
     });
 
@@ -65,14 +68,14 @@ describe('CreatePurchaseOrderUseCase', () => {
       supplierId: ' s1 ',
       expectedAt: '2026-12-20T00:00:00.000Z',
       lines: [{ productId: ' p1 ', orderedQty: '10' }],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
     });
 
     expect(orders.create).toHaveBeenCalledWith({
       supplierId: 's1',
       expectedAt: new Date('2026-12-20T00:00:00.000Z'),
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
       lines: [{ productId: 'p1', orderedQty: '10.0000' }],
     });
@@ -87,7 +90,7 @@ describe('CreatePurchaseOrderUseCase', () => {
           { productId: 'p1', orderedQty: '1.0000' },
           { productId: 'p1', orderedQty: '2.0000' },
         ],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -99,7 +102,7 @@ describe('CreatePurchaseOrderUseCase', () => {
       useCase.execute({
         supplierId: 's1',
         lines: [],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -108,7 +111,7 @@ describe('CreatePurchaseOrderUseCase', () => {
       useCase.execute({
         supplierId: 's1',
         lines: [{ productId: 'p1', orderedQty: '0' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -117,7 +120,7 @@ describe('CreatePurchaseOrderUseCase', () => {
       useCase.execute({
         supplierId: 's1',
         lines: [{ productId: 'p1', orderedQty: '1.00000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -157,7 +160,7 @@ describe('CreatePurchaseOrderUseCase', () => {
       useCase.execute({
         supplierId: 's1',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: '   ',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -166,7 +169,7 @@ describe('CreatePurchaseOrderUseCase', () => {
       useCase.execute({
         supplierId: 's1',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'k'.repeat(129),
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -176,7 +179,7 @@ describe('CreatePurchaseOrderUseCase', () => {
         supplierId: 's1',
         expectedAt: 'not-a-date',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -185,7 +188,7 @@ describe('CreatePurchaseOrderUseCase', () => {
       useCase.execute({
         supplierId: ' ',
         lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -194,7 +197,7 @@ describe('CreatePurchaseOrderUseCase', () => {
       useCase.execute({
         supplierId: 's1',
         lines: [{ productId: 'p1', orderedQty: '-1' }],
-        createdByUserId: 'u1',
+        actor,
         idempotencyKey: 'key-1',
       }),
     ).rejects.toBeInstanceOf(InboundInvalidInputError);
@@ -224,7 +227,7 @@ describe('CreatePurchaseOrderUseCase', () => {
     return useCase.execute({
       supplierId: 's1',
       lines: [{ productId: 'p1', orderedQty: '1.0000' }],
-      createdByUserId: 'u1',
+      actor,
       idempotencyKey: 'key-1',
     });
   }

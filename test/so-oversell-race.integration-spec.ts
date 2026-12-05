@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { AllocateSalesOrderUseCase } from '../src/application/outbound/allocate-sales-order.use-case';
 import { ConfirmSalesOrderUseCase } from '../src/application/outbound/confirm-sales-order.use-case';
@@ -189,13 +190,16 @@ describe('sales order oversell race (integration)', () => {
     const bin = await stocked('5.0000', 'D-01');
     const order = await confirmed(bin.productId, '3.0000', 'adjust-race');
     const settled = await Promise.allSettled([
-      allocateSalesOrder.execute(order.id, userId),
+      allocateSalesOrder.execute(order.id, {
+        userId: userId,
+        role: Role.Staff,
+      }),
       adjust.execute({
         productId: bin.productId,
         locationId: bin.locationId,
         quantityDelta: '-3',
         reasonCode: 'LOST',
-        createdByUserId: userId,
+        actor: { userId: userId, role: Role.Staff },
         idempotencyKey: `${runId}-lost-race`,
       }),
     ]);
@@ -270,7 +274,7 @@ describe('sales order oversell race (integration)', () => {
       locationId: location.id,
       quantityDelta: quantity,
       reasonCode: 'FOUND',
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-recv-${key}`,
     });
     return { productId: product, locationId: location.id };
@@ -308,7 +312,7 @@ describe('sales order oversell race (integration)', () => {
       locationId,
       quantityDelta: quantity,
       reasonCode: 'FOUND',
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-recv-${key}`,
     });
   }
@@ -318,10 +322,13 @@ describe('sales order oversell race (integration)', () => {
       customerId,
       warehouseId,
       lines: [{ productId, orderedQty }],
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
-    return confirmSalesOrder.execute(created.order.id);
+    return confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
   }
 
   async function confirmedLines(
@@ -332,15 +339,20 @@ describe('sales order oversell race (integration)', () => {
       customerId,
       warehouseId,
       lines,
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-${key}`,
     });
-    return confirmSalesOrder.execute(created.order.id);
+    return confirmSalesOrder.execute(created.order.id, {
+      userId,
+      role: Role.Staff,
+    });
   }
 
   async function raceAllocate(ids: string[]) {
     const settled = await Promise.allSettled(
-      ids.map((id) => allocateSalesOrder.execute(id, userId)),
+      ids.map((id) =>
+        allocateSalesOrder.execute(id, { userId: userId, role: Role.Staff }),
+      ),
     );
     return {
       winners: settled.flatMap((result) =>

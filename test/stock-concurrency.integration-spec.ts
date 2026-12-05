@@ -1,3 +1,4 @@
+import { Role } from '../src/domain/auth/role';
 import { Prisma } from '@prisma/client';
 import { RecordAdjustmentUseCase } from '../src/application/stock/record-adjustment.use-case';
 import { PrismaStockLedgerRepository } from '../src/infrastructure/stock/prisma-stock-ledger.repository';
@@ -76,7 +77,7 @@ describe('stock adjustment concurrency (integration)', () => {
       quantityDelta: String(initialOnHand),
       reasonCode: 'FOUND',
       note: 'seed for concurrency',
-      createdByUserId: userId,
+      actor: { userId: userId, role: Role.Staff },
       idempotencyKey: `${runId}-seed`,
     });
   });
@@ -95,7 +96,7 @@ describe('stock adjustment concurrency (integration)', () => {
             locationId,
             quantityDelta: '-1',
             reasonCode: 'LOST',
-            createdByUserId: userId,
+            actor: { userId: userId, role: Role.Staff },
             idempotencyKey: `${runId}-try-${index}`,
           })
           .then(() => 'ok' as const)
