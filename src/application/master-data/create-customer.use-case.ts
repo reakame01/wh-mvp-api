@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import { CustomerCodeTakenError } from '../../domain/master-data/master-data.errors';
 import {
   normalizeOptionalString,
@@ -24,20 +25,23 @@ export class CreateCustomerUseCase {
     private readonly customers: CustomerRepositoryPort,
   ) {}
 
-  async execute(input: CreateCustomerInput) {
+  async execute(input: CreateCustomerInput, actor: AuditActor) {
     const code = requireTrimmedNonEmpty(input.code, 'code').toUpperCase();
     const name = requireTrimmedNonEmpty(input.name, 'name');
     const existing = await this.customers.findByCode(code);
     if (existing) {
       throw new CustomerCodeTakenError();
     }
-    return this.customers.create({
-      code,
-      name,
-      email: optionalField(input.email),
-      phone: optionalField(input.phone),
-      address: optionalField(input.address),
-    });
+    return this.customers.create(
+      {
+        code,
+        name,
+        email: optionalField(input.email),
+        phone: optionalField(input.phone),
+        address: optionalField(input.address),
+      },
+      actor,
+    );
   }
 }
 

@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   InvalidMasterDataInputError,
   SupplierNotFoundError,
@@ -13,6 +14,7 @@ describe('UpdateSupplierUseCase', () => {
     create: jest.fn(),
     update: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new UpdateSupplierUseCase(suppliers);
 
   beforeEach(() => jest.clearAllMocks());
@@ -20,7 +22,7 @@ describe('UpdateSupplierUseCase', () => {
   it('throws when supplier missing', async () => {
     suppliers.findById.mockResolvedValue(null);
     await expect(
-      useCase.execute({ id: 'missing', name: 'X' }),
+      useCase.execute({ id: 'missing', name: 'X' }, actor),
     ).rejects.toBeInstanceOf(SupplierNotFoundError);
   });
 
@@ -48,20 +50,27 @@ describe('UpdateSupplierUseCase', () => {
       updatedAt: new Date(),
     });
 
-    await useCase.execute({
-      id: 's1',
-      name: ' New ',
-      email: '  ',
-      isActive: false,
-    });
+    await useCase.execute(
+      {
+        id: 's1',
+        name: ' New ',
+        email: '  ',
+        isActive: false,
+      },
+      actor,
+    );
 
-    expect(suppliers.update).toHaveBeenCalledWith('s1', {
-      name: 'New',
-      email: null,
-      phone: undefined,
-      address: undefined,
-      isActive: false,
-    });
+    expect(suppliers.update).toHaveBeenCalledWith(
+      's1',
+      {
+        name: 'New',
+        email: null,
+        phone: undefined,
+        address: undefined,
+        isActive: false,
+      },
+      actor,
+    );
   });
 
   it('rejects blank name', async () => {
@@ -77,7 +86,26 @@ describe('UpdateSupplierUseCase', () => {
       updatedAt: new Date(),
     });
     await expect(
-      useCase.execute({ id: 's1', name: '  ' }),
+      useCase.execute({ id: 's1', name: '  ' }, actor),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
+  });
+
+  it('throws not found when the row disappears under the lock', async () => {
+    suppliers.findById.mockResolvedValue({
+      id: 's1',
+      code: 'ACME',
+      name: 'Old',
+      email: null,
+      phone: null,
+      address: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    suppliers.update.mockResolvedValue(null);
+
+    await expect(
+      useCase.execute({ id: 's1', name: 'New' }, actor),
+    ).rejects.toBeInstanceOf(SupplierNotFoundError);
   });
 });

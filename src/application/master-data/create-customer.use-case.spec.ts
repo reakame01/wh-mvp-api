@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   CustomerCodeTakenError,
   InvalidMasterDataInputError,
@@ -13,6 +14,7 @@ describe('CreateCustomerUseCase', () => {
     create: jest.fn(),
     update: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new CreateCustomerUseCase(customers);
 
   beforeEach(() => jest.clearAllMocks());
@@ -31,31 +33,37 @@ describe('CreateCustomerUseCase', () => {
       updatedAt: new Date(),
     });
 
-    await useCase.execute({
-      code: ' cus-001 ',
-      name: ' Siam Retail ',
-      email: '  ',
-    });
+    await useCase.execute(
+      {
+        code: ' cus-001 ',
+        name: ' Siam Retail ',
+        email: '  ',
+      },
+      actor,
+    );
 
-    expect(customers.create).toHaveBeenCalledWith({
-      code: 'CUS-001',
-      name: 'Siam Retail',
-      email: null,
-      phone: null,
-      address: null,
-    });
+    expect(customers.create).toHaveBeenCalledWith(
+      {
+        code: 'CUS-001',
+        name: 'Siam Retail',
+        email: null,
+        phone: null,
+        address: null,
+      },
+      actor,
+    );
   });
 
   it('rejects a blank code', async () => {
     await expect(
-      useCase.execute({ code: '   ', name: 'Siam Retail' }),
+      useCase.execute({ code: '   ', name: 'Siam Retail' }, actor),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
     expect(customers.create).not.toHaveBeenCalled();
   });
 
   it('rejects a blank name', async () => {
     await expect(
-      useCase.execute({ code: 'CUS-001', name: '  ' }),
+      useCase.execute({ code: 'CUS-001', name: '  ' }, actor),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
   });
 
@@ -73,7 +81,7 @@ describe('CreateCustomerUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ code: 'cus-001', name: 'Another' }),
+      useCase.execute({ code: 'cus-001', name: 'Another' }, actor),
     ).rejects.toBeInstanceOf(CustomerCodeTakenError);
     expect(customers.create).not.toHaveBeenCalled();
   });

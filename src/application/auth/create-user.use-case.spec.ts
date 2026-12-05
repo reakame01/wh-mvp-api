@@ -17,6 +17,7 @@ describe('CreateUserUseCase', () => {
     hash: jest.fn(),
     verify: jest.fn(),
   };
+  const admin = { userId: 'admin-1', role: Role.Admin };
   const useCase = new CreateUserUseCase(users, passwords);
 
   beforeEach(() => {
@@ -38,26 +39,29 @@ describe('CreateUserUseCase', () => {
     });
 
     const actual = await useCase.execute({
-      actorRole: Role.Admin,
+      actor: admin,
       email: 'Staff@Example.com',
       password: 'Secret123!',
       fullName: 'Staff',
       role: Role.Staff,
     });
 
-    expect(users.create).toHaveBeenCalledWith({
-      email: 'staff@example.com',
-      passwordHash: 'hashed',
-      fullName: 'Staff',
-      role: Role.Staff,
-    });
+    expect(users.create).toHaveBeenCalledWith(
+      {
+        email: 'staff@example.com',
+        passwordHash: 'hashed',
+        fullName: 'Staff',
+        role: Role.Staff,
+      },
+      admin,
+    );
     expect(actual).not.toHaveProperty('passwordHash');
   });
 
   it('forbids non-Admin actors', async () => {
     await expect(
       useCase.execute({
-        actorRole: Role.Manager,
+        actor: { userId: 'manager-1', role: Role.Manager },
         email: 'a@b.com',
         password: 'Secret123!',
         fullName: 'X',
@@ -80,12 +84,26 @@ describe('CreateUserUseCase', () => {
 
     await expect(
       useCase.execute({
-        actorRole: Role.Admin,
+        actor: admin,
         email: 'a@b.com',
         password: 'Secret123!',
         fullName: 'X',
         role: Role.Viewer,
       }),
     ).rejects.toBeInstanceOf(UserEmailTakenError);
+    expect(users.create).not.toHaveBeenCalled();
+  });
+
+  it('does not create a user when the actor is not Admin', async () => {
+    await expect(
+      useCase.execute({
+        actor: { userId: 'manager-1', role: Role.Manager },
+        email: 'a@b.com',
+        password: 'Secret123!',
+        fullName: 'X',
+        role: Role.Viewer,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(users.create).not.toHaveBeenCalled();
   });
 });

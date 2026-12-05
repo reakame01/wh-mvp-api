@@ -1,11 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { AuditActor } from '../../application/audit/audit-entry';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  definedAuditFields,
+  masterDataCreatedSnapshot,
+  masterDataPatchSnapshot,
+} from '../../application/audit/master-data-snapshots';
 import {
   CustomerCreateInput,
   CustomerListQuery,
   CustomerRepositoryPort,
   CustomerUpdateInput,
 } from '../../application/master-data/ports/customer.repository.port';
+import { writeAudit } from '../audit/write-audit';
 import { Customer } from '../../domain/master-data/customer';
 import { PrismaService } from '../prisma/prisma.service';
 import { CODE_SORT_FIELDS, parseSort } from './sort';
@@ -48,28 +56,64 @@ export class PrismaCustomerRepository implements CustomerRepositoryPort {
     return { items, total };
   }
 
-  create(input: CustomerCreateInput): Promise<Customer> {
-    return this.prisma.customer.create({
-      data: {
-        code: input.code,
-        name: input.name,
-        email: input.email ?? null,
-        phone: input.phone ?? null,
-        address: input.address ?? null,
-      },
+  create(input: CustomerCreateInput, actor: AuditActor): Promise<Customer> {
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.customer.create({
+        data: {
+          code: input.code,
+          name: input.name,
+          email: input.email ?? null,
+          phone: input.phone ?? null,
+          address: input.address ?? null,
+        },
+      });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['customer.create'],
+        actor,
+        entityId: created.id,
+        ...masterDataCreatedSnapshot('CUSTOMER', created),
+        metadata: null,
+      });
+      return created;
     });
   }
 
-  update(id: string, input: CustomerUpdateInput): Promise<Customer> {
-    return this.prisma.customer.update({
-      where: { id },
-      data: {
-        name: input.name,
-        email: input.email,
-        phone: input.phone,
-        address: input.address,
-        isActive: input.isActive,
-      },
+  async update(
+    id: string,
+    input: CustomerUpdateInput,
+    actor: AuditActor,
+  ): Promise<Customer | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM customers WHERE id = ${id} FOR UPDATE
+      `;
+      const before = await tx.customer.findUnique({ where: { id } });
+      if (!before) {
+        return null;
+      }
+      const updated = await tx.customer.update({
+        where: { id },
+        data: {
+          name: input.name,
+          email: input.email,
+          phone: input.phone,
+          address: input.address,
+          isActive: input.isActive,
+        },
+      });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['customer.update'],
+        actor,
+        entityId: updated.id,
+        ...masterDataPatchSnapshot(
+          'CUSTOMER',
+          before,
+          updated,
+          definedAuditFields(input),
+        ),
+        metadata: null,
+      });
+      return updated;
     });
   }
 }

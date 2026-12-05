@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   CategoryInactiveError,
   CategoryNotFoundError,
@@ -32,7 +33,7 @@ export class CreateProductUseCase {
     private readonly products: ProductRepositoryPort,
   ) {}
 
-  async execute(input: CreateProductInput) {
+  async execute(input: CreateProductInput, actor: AuditActor) {
     const sku = requireTrimmedNonEmpty(input.sku, 'sku').toUpperCase();
     const name = requireTrimmedNonEmpty(input.name, 'name');
     const unit = requireTrimmedNonEmpty(input.unit, 'unit').toUpperCase();
@@ -52,15 +53,18 @@ export class CreateProductUseCase {
       }
     }
 
-    const result = await this.products.createUnderActiveCategory({
-      sku,
-      name,
-      unit,
-      categoryId,
-      reorderPoint,
-      barcode: barcode === undefined ? null : barcode,
-      imageUrl: imageUrl === undefined ? null : imageUrl,
-    });
+    const result = await this.products.createUnderActiveCategory(
+      {
+        sku,
+        name,
+        unit,
+        categoryId,
+        reorderPoint,
+        barcode: barcode === undefined ? null : barcode,
+        imageUrl: imageUrl === undefined ? null : imageUrl,
+      },
+      actor,
+    );
 
     if (!result.ok) {
       if (result.reason === 'category_not_found') {

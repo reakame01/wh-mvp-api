@@ -68,6 +68,70 @@ export const AUDITED_WRITES = {
     entityType: 'STOCK_TRANSFER',
     action: 'STOCK_TRANSFER_CANCELLED',
   },
+  'category.create': {
+    entityType: 'CATEGORY',
+    action: 'CATEGORY_CREATED',
+  },
+  'category.update': {
+    entityType: 'CATEGORY',
+    action: 'CATEGORY_UPDATED',
+  },
+  'supplier.create': {
+    entityType: 'SUPPLIER',
+    action: 'SUPPLIER_CREATED',
+  },
+  'supplier.update': {
+    entityType: 'SUPPLIER',
+    action: 'SUPPLIER_UPDATED',
+  },
+  'customer.create': {
+    entityType: 'CUSTOMER',
+    action: 'CUSTOMER_CREATED',
+  },
+  'customer.update': {
+    entityType: 'CUSTOMER',
+    action: 'CUSTOMER_UPDATED',
+  },
+  'warehouse.create': {
+    entityType: 'WAREHOUSE',
+    action: 'WAREHOUSE_CREATED',
+  },
+  'warehouse.update': {
+    entityType: 'WAREHOUSE',
+    action: 'WAREHOUSE_UPDATED',
+  },
+  'location.create': {
+    entityType: 'LOCATION',
+    action: 'LOCATION_CREATED',
+  },
+  'location.update': {
+    entityType: 'LOCATION',
+    action: 'LOCATION_UPDATED',
+  },
+  'product.create': {
+    entityType: 'PRODUCT',
+    action: 'PRODUCT_CREATED',
+  },
+  'product.update': {
+    entityType: 'PRODUCT',
+    action: 'PRODUCT_UPDATED',
+  },
+  'user.create': {
+    entityType: 'USER',
+    action: 'USER_CREATED',
+  },
+  'auth.loginSucceeded': {
+    entityType: 'AUTH',
+    action: 'AUTH_LOGIN_SUCCEEDED',
+  },
+  'auth.loginFailed': {
+    entityType: 'AUTH',
+    action: 'AUTH_LOGIN_FAILED',
+  },
+  'auth.logout': {
+    entityType: 'AUTH',
+    action: 'AUTH_LOGOUT',
+  },
 } as const satisfies Record<
   string,
   { entityType: AuditEntityType; action: AuditAction }

@@ -12,7 +12,10 @@ import { CreateCategoryUseCase } from '../../application/master-data/create-cate
 import { GetCategoryUseCase } from '../../application/master-data/get-category.use-case';
 import { ListCategoriesUseCase } from '../../application/master-data/list-categories.use-case';
 import { UpdateCategoryUseCase } from '../../application/master-data/update-category.use-case';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { toAuditActor } from '../common/to-audit-actor';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { ListQueryDto } from '../common/dto/list-query.dto';
@@ -37,8 +40,8 @@ export class CategoriesController {
 
   @Post()
   @RequirePermissions('categories:write')
-  create(@Body() dto: CreateCategoryDto) {
-    return this.createCategory.execute(dto);
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreateCategoryDto) {
+    return this.createCategory.execute(dto, toAuditActor(user));
   }
 
   @Get(':id')
@@ -49,7 +52,11 @@ export class CategoriesController {
 
   @Patch(':id')
   @RequirePermissions('categories:write')
-  update(@Param('id') id: string, @Body() dto: UpdateCategoryDto) {
-    return this.updateCategory.execute({ id, ...dto });
+  update(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: UpdateCategoryDto,
+  ) {
+    return this.updateCategory.execute({ id, ...dto }, toAuditActor(user));
   }
 }

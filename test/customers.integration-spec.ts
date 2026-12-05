@@ -1,4 +1,6 @@
 import { Prisma } from '@prisma/client';
+import type { AuditActor } from '../src/application/audit/audit-entry';
+import { Role } from '../src/domain/auth/role';
 import { PrismaCustomerRepository } from '../src/infrastructure/master-data/prisma-customer.repository';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service';
 
@@ -6,9 +8,19 @@ describe('customers repository (integration)', () => {
   const prisma = new PrismaService();
   const customers = new PrismaCustomerRepository(prisma);
   const runId = `cus-${Date.now()}`;
+  let actor: AuditActor;
 
   beforeAll(async () => {
     await prisma.$connect();
+    const user = await prisma.user.create({
+      data: {
+        email: `${runId}@customers.test`,
+        passwordHash: 'not-used',
+        fullName: 'Customer fixture',
+        role: 'Manager',
+      },
+    });
+    actor = { userId: user.id, role: Role.Manager };
   });
 
   afterAll(async () => {
@@ -16,13 +28,22 @@ describe('customers repository (integration)', () => {
   });
 
   it('searches without case, keeps inactive customers out, and pages within this run', async () => {
-    await customers.create({ code: `${runId}-SIAM`, name: 'Siam Retail' });
-    await customers.create({ code: `${runId}-OTHER`, name: 'Other Shop' });
-    const closed = await customers.create({
-      code: `${runId}-SIAM-OLD`,
-      name: 'Closed shop',
-    });
-    await customers.update(closed.id, { isActive: false });
+    await customers.create(
+      { code: `${runId}-SIAM`, name: 'Siam Retail' },
+      actor,
+    );
+    await customers.create(
+      { code: `${runId}-OTHER`, name: 'Other Shop' },
+      actor,
+    );
+    const closed = await customers.create(
+      {
+        code: `${runId}-SIAM-OLD`,
+        name: 'Closed shop',
+      },
+      actor,
+    );
+    await customers.update(closed.id, { isActive: false }, actor);
 
     const active = await customers.list({
       page: 1,
@@ -47,8 +68,8 @@ describe('customers repository (integration)', () => {
 
   it('reports model Customer when a duplicate code hits the unique index', async () => {
     const code = `${runId}-DUP`;
-    await customers.create({ code, name: 'First' });
-    const duplicate = customers.create({ code, name: 'Second' });
+    await customers.create({ code, name: 'First' }, actor);
+    const duplicate = customers.create({ code, name: 'Second' }, actor);
     await expect(duplicate).rejects.toBeInstanceOf(
       Prisma.PrismaClientKnownRequestError,
     );

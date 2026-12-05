@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   LocationCycleError,
   LocationNotFoundError,
@@ -19,6 +20,7 @@ describe('UpdateLocationUseCase', () => {
     updateWithWarehouseLock: jest.fn(),
     reparentWithLock: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new UpdateLocationUseCase(locations);
 
   beforeEach(() => jest.clearAllMocks());
@@ -41,7 +43,7 @@ describe('UpdateLocationUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ id: 'root', parentLocationId: 'leaf' }),
+      useCase.execute({ id: 'root', parentLocationId: 'leaf' }, actor),
     ).rejects.toBeInstanceOf(LocationCycleError);
   });
 
@@ -52,7 +54,7 @@ describe('UpdateLocationUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ id: 'leaf', parentLocationId: 'other' }),
+      useCase.execute({ id: 'leaf', parentLocationId: 'other' }, actor),
     ).rejects.toBeInstanceOf(LocationParentInvalidError);
   });
 
@@ -62,14 +64,22 @@ describe('UpdateLocationUseCase', () => {
       location: { ...leaf, parentLocationId: null },
     });
 
-    const actual = await useCase.execute({
-      id: 'leaf',
-      parentLocationId: null,
-    });
-    expect(locations.reparentWithLock).toHaveBeenCalledWith('leaf', null, {
-      name: undefined,
-      isActive: undefined,
-    });
+    const actual = await useCase.execute(
+      {
+        id: 'leaf',
+        parentLocationId: null,
+      },
+      actor,
+    );
+    expect(locations.reparentWithLock).toHaveBeenCalledWith(
+      'leaf',
+      null,
+      {
+        name: undefined,
+        isActive: undefined,
+      },
+      actor,
+    );
     expect(actual.parentLocationId).toBeNull();
   });
 
@@ -79,11 +89,12 @@ describe('UpdateLocationUseCase', () => {
       location: { ...leaf, parentLocationId: null },
     });
 
-    await useCase.execute({ id: 'leaf', parentLocationId: '' });
+    await useCase.execute({ id: 'leaf', parentLocationId: '' }, actor);
     expect(locations.reparentWithLock).toHaveBeenCalledWith(
       'leaf',
       null,
       expect.any(Object),
+      actor,
     );
   });
 
@@ -94,7 +105,7 @@ describe('UpdateLocationUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ id: 'leaf', isActive: true }),
+      useCase.execute({ id: 'leaf', isActive: true }, actor),
     ).rejects.toBeInstanceOf(WarehouseInactiveError);
   });
 
@@ -104,7 +115,7 @@ describe('UpdateLocationUseCase', () => {
       reason: 'not_found',
     });
     await expect(
-      useCase.execute({ id: 'missing', name: 'X' }),
+      useCase.execute({ id: 'missing', name: 'X' }, actor),
     ).rejects.toBeInstanceOf(LocationNotFoundError);
   });
 });

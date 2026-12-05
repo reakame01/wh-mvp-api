@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type Product as PrismaProduct } from '@prisma/client';
+import type { AuditActor } from '../../application/audit/audit-entry';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  definedAuditFields,
+  masterDataCreatedSnapshot,
+  masterDataPatchSnapshot,
+} from '../../application/audit/master-data-snapshots';
 import {
   ActivateOrMoveProductResult,
   CreateProductUnderCategoryResult,
@@ -8,6 +15,7 @@ import {
   ProductRepositoryPort,
   ProductUpdateInput,
 } from '../../application/master-data/ports/product.repository.port';
+import { writeAudit } from '../audit/write-audit';
 import { Product } from '../../domain/master-data/product';
 import { PrismaService } from '../prisma/prisma.service';
 import { PRODUCT_SORT_FIELDS, parseSort } from './sort';
@@ -79,6 +87,7 @@ export class PrismaProductRepository implements ProductRepositoryPort {
 
   async createUnderActiveCategory(
     input: ProductCreateInput,
+    actor: AuditActor,
   ): Promise<CreateProductUnderCategoryResult> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
@@ -105,32 +114,67 @@ export class PrismaProductRepository implements ProductRepositoryPort {
           imageUrl: input.imageUrl ?? null,
         },
       });
-      return { ok: true, product: mapProduct(created) };
+      const product = mapProduct(created);
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['product.create'],
+        actor,
+        entityId: product.id,
+        ...masterDataCreatedSnapshot('PRODUCT', product),
+        metadata: null,
+      });
+      return { ok: true, product };
     });
   }
 
-  async update(id: string, input: ProductUpdateInput): Promise<Product> {
-    const updated = await this.prisma.product.update({
-      where: { id },
-      data: {
-        barcode: input.barcode,
-        name: input.name,
-        categoryId: input.categoryId,
-        unit: input.unit,
-        reorderPoint:
-          input.reorderPoint !== undefined
-            ? new Prisma.Decimal(input.reorderPoint)
-            : undefined,
-        imageUrl: input.imageUrl,
-        isActive: input.isActive,
-      },
+  async update(
+    id: string,
+    input: ProductUpdateInput,
+    actor: AuditActor,
+  ): Promise<Product | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM products WHERE id = ${id} FOR UPDATE
+      `;
+      const before = await tx.product.findUnique({ where: { id } });
+      if (!before) {
+        return null;
+      }
+      const updated = await tx.product.update({
+        where: { id },
+        data: {
+          barcode: input.barcode,
+          name: input.name,
+          categoryId: input.categoryId,
+          unit: input.unit,
+          reorderPoint:
+            input.reorderPoint !== undefined
+              ? new Prisma.Decimal(input.reorderPoint)
+              : undefined,
+          imageUrl: input.imageUrl,
+          isActive: input.isActive,
+        },
+      });
+      const product = mapProduct(updated);
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['product.update'],
+        actor,
+        entityId: product.id,
+        ...masterDataPatchSnapshot(
+          'PRODUCT',
+          mapProduct(before),
+          product,
+          definedAuditFields(input),
+        ),
+        metadata: null,
+      });
+      return product;
     });
-    return mapProduct(updated);
   }
 
   async updateGuardingCategory(
     id: string,
     input: ProductUpdateInput,
+    actor: AuditActor,
   ): Promise<ActivateOrMoveProductResult> {
     return this.prisma.$transaction(async (tx) => {
       // Read without lock first so we can take locks in category → product order
@@ -177,7 +221,20 @@ export class PrismaProductRepository implements ProductRepositoryPort {
           isActive: input.isActive,
         },
       });
-      return { ok: true, product: mapProduct(updated) };
+      const productAfter = mapProduct(updated);
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['product.update'],
+        actor,
+        entityId: productAfter.id,
+        ...masterDataPatchSnapshot(
+          'PRODUCT',
+          mapProduct(product),
+          productAfter,
+          definedAuditFields(input),
+        ),
+        metadata: null,
+      });
+      return { ok: true, product: productAfter };
     });
   }
 }

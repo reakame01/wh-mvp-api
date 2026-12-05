@@ -12,7 +12,10 @@ import { CreateLocationUseCase } from '../../application/master-data/create-loca
 import { GetLocationUseCase } from '../../application/master-data/get-location.use-case';
 import { ListLocationsUseCase } from '../../application/master-data/list-locations.use-case';
 import { UpdateLocationUseCase } from '../../application/master-data/update-location.use-case';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { toAuditActor } from '../common/to-audit-actor';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { CreateLocationDto } from './dto/create-location.dto';
@@ -37,8 +40,8 @@ export class LocationsController {
 
   @Post()
   @RequirePermissions('locations:write')
-  create(@Body() dto: CreateLocationDto) {
-    return this.createLocation.execute(dto);
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreateLocationDto) {
+    return this.createLocation.execute(dto, toAuditActor(user));
   }
 
   @Get(':id')
@@ -49,7 +52,11 @@ export class LocationsController {
 
   @Patch(':id')
   @RequirePermissions('locations:write')
-  update(@Param('id') id: string, @Body() dto: UpdateLocationDto) {
-    return this.updateLocation.execute({ id, ...dto });
+  update(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: UpdateLocationDto,
+  ) {
+    return this.updateLocation.execute({ id, ...dto }, toAuditActor(user));
   }
 }

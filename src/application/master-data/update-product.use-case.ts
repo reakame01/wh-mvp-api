@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   CategoryInactiveError,
   CategoryNotFoundError,
@@ -33,7 +34,7 @@ export class UpdateProductUseCase {
     private readonly products: ProductRepositoryPort,
   ) {}
 
-  async execute(input: UpdateProductInput) {
+  async execute(input: UpdateProductInput, actor: AuditActor) {
     const name =
       input.name !== undefined
         ? requireTrimmedNonEmpty(input.name, 'name')
@@ -70,15 +71,19 @@ export class UpdateProductUseCase {
       input.isActive === true || categoryId !== undefined;
 
     if (needsCategoryGuard) {
-      const result = await this.products.updateGuardingCategory(input.id, {
-        barcode,
-        name,
-        categoryId,
-        unit,
-        reorderPoint,
-        imageUrl,
-        isActive: input.isActive,
-      });
+      const result = await this.products.updateGuardingCategory(
+        input.id,
+        {
+          barcode,
+          name,
+          categoryId,
+          unit,
+          reorderPoint,
+          imageUrl,
+          isActive: input.isActive,
+        },
+        actor,
+      );
       if (!result.ok) {
         if (result.reason === 'not_found') {
           throw new ProductNotFoundError();
@@ -96,14 +101,22 @@ export class UpdateProductUseCase {
       throw new ProductNotFoundError();
     }
 
-    return this.products.update(input.id, {
-      barcode,
-      name,
-      categoryId,
-      unit,
-      reorderPoint,
-      imageUrl,
-      isActive: input.isActive,
-    });
+    const updated = await this.products.update(
+      input.id,
+      {
+        barcode,
+        name,
+        categoryId,
+        unit,
+        reorderPoint,
+        imageUrl,
+        isActive: input.isActive,
+      },
+      actor,
+    );
+    if (!updated) {
+      throw new ProductNotFoundError();
+    }
+    return updated;
   }
 }

@@ -13,7 +13,10 @@ import { GetWarehouseUseCase } from '../../application/master-data/get-warehouse
 import { ListLocationsUseCase } from '../../application/master-data/list-locations.use-case';
 import { ListWarehousesUseCase } from '../../application/master-data/list-warehouses.use-case';
 import { UpdateWarehouseUseCase } from '../../application/master-data/update-warehouse.use-case';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { toAuditActor } from '../common/to-audit-actor';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { ListQueryDto } from '../common/dto/list-query.dto';
@@ -39,8 +42,8 @@ export class WarehousesController {
 
   @Post()
   @RequirePermissions('warehouses:write')
-  create(@Body() dto: CreateWarehouseDto) {
-    return this.createWarehouse.execute(dto);
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreateWarehouseDto) {
+    return this.createWarehouse.execute(dto, toAuditActor(user));
   }
 
   @Get(':warehouseId/locations')
@@ -61,7 +64,11 @@ export class WarehousesController {
 
   @Patch(':id')
   @RequirePermissions('warehouses:write')
-  update(@Param('id') id: string, @Body() dto: UpdateWarehouseDto) {
-    return this.updateWarehouse.execute({ id, ...dto });
+  update(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: UpdateWarehouseDto,
+  ) {
+    return this.updateWarehouse.execute({ id, ...dto }, toAuditActor(user));
   }
 }

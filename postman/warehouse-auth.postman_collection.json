@@ -55,6 +55,7 @@
               "pm.test('has users:write', () => {",
               "  pm.expect(body.permissions).to.be.an('array').that.includes('users:write');",
               "});",
+              "pm.environment.set('adminUserId', body.id);",
               "pm.test('no passwordHash', () => {",
               "  pm.expect(body).to.not.have.property('passwordHash');",
               "});"
@@ -95,7 +96,8 @@
               "pm.test('created Manager', () => {",
               "  pm.expect(body.role).to.eql('Manager');",
               "  pm.expect(body.email).to.eql(pm.environment.get('managerEmail'));",
-              "});"
+              "});",
+              "pm.environment.set('managerUserId', body.id);"
             ]
           }
         }
@@ -236,6 +238,15 @@
       "name": "08 Logout",
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('logoutRequestId', `logout-${Date.now()}`);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
@@ -249,7 +260,8 @@
         "method": "POST",
         "header": [
           { "key": "Authorization", "value": "Bearer {{accessToken}}" },
-          { "key": "Content-Type", "value": "application/json" }
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Request-Id", "value": "{{logoutRequestId}}" }
         ],
         "body": {
           "mode": "raw",
@@ -257,6 +269,126 @@
         },
         "url": "{{baseUrl}}/auth/logout"
       }
+    },
+    {
+      "name": "09 Login with an unknown email",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('loginFailRequestId', `login-fail-${Date.now()}`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 401', () => pm.response.to.have.status(401));",
+              "pm.test('AUTH_INVALID_CREDENTIALS', () => {",
+              "  pm.expect(pm.response.json().code).to.eql('AUTH_INVALID_CREDENTIALS');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Request-Id", "value": "{{loginFailRequestId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"nobody@warehouse.local\",\n  \"password\": \"WrongPassword1!\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "Audit trail",
+      "item": [
+        {
+          "name": "User created",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('USER_CREATED', () => {",
+                  "  pm.expect(body.meta.total).to.eql(1);",
+                  "  pm.expect(body.data[0].action).to.eql('USER_CREATED');",
+                  "  pm.expect(body.data[0].actor.role).to.eql('Admin');",
+                  "  pm.expect(JSON.stringify(body.data[0])).to.not.include('password');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/audit-logs?entityId={{managerUserId}}&action=USER_CREATED&pageSize=20"
+          }
+        },
+        {
+          "name": "Login failed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('one AUTH_LOGIN_FAILED row', () => {",
+                  "  pm.expect(body.meta.total).to.eql(1);",
+                  "  pm.expect(body.data[0].action).to.eql('AUTH_LOGIN_FAILED');",
+                  "  pm.expect(body.data[0].metadata.reason).to.eql('UNKNOWN_EMAIL');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/audit-logs?requestId={{loginFailRequestId}}&pageSize=20"
+          }
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('one AUTH_LOGOUT row', () => {",
+                  "  pm.expect(body.meta.total).to.eql(1);",
+                  "  pm.expect(body.data[0].action).to.eql('AUTH_LOGOUT');",
+                  "  pm.expect(body.data[0].entityId).to.eql(pm.environment.get('adminUserId'));",
+                  "  pm.expect(body.data[0].actor.role).to.eql('Admin');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/audit-logs?requestId={{logoutRequestId}}&pageSize=20"
+          }
+        }
+      ]
     },
     {
       "name": "Observability",

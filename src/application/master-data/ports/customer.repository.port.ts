@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import { Customer } from '../../../domain/master-data/customer';
 
 export const CUSTOMER_REPOSITORY = Symbol('CUSTOMER_REPOSITORY');
@@ -30,6 +31,10 @@ export interface CustomerRepositoryPort {
   findById(id: string): Promise<Customer | null>;
   findByCode(code: string): Promise<Customer | null>;
   list(query: CustomerListQuery): Promise<{ items: Customer[]; total: number }>;
-  create(input: CustomerCreateInput): Promise<Customer>;
-  update(id: string, input: CustomerUpdateInput): Promise<Customer>;
+  create(input: CustomerCreateInput, actor: AuditActor): Promise<Customer>;
+  update(
+    id: string,
+    input: CustomerUpdateInput,
+    actor: AuditActor,
+  ): Promise<Customer | null>;
 }

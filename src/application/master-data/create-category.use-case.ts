@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import { CategoryCodeTakenError } from '../../domain/master-data/master-data.errors';
 import {
   normalizeOptionalString,
@@ -22,7 +23,7 @@ export class CreateCategoryUseCase {
     private readonly categories: CategoryRepositoryPort,
   ) {}
 
-  async execute(input: CreateCategoryInput) {
+  async execute(input: CreateCategoryInput, actor: AuditActor) {
     const code = requireTrimmedNonEmpty(input.code, 'code').toUpperCase();
     const name = requireTrimmedNonEmpty(input.name, 'name');
     const description = normalizeOptionalString(input.description);
@@ -30,10 +31,13 @@ export class CreateCategoryUseCase {
     if (existing) {
       throw new CategoryCodeTakenError();
     }
-    return this.categories.create({
-      code,
-      name,
-      description: description === undefined ? null : description,
-    });
+    return this.categories.create(
+      {
+        code,
+        name,
+        description: description === undefined ? null : description,
+      },
+      actor,
+    );
   }
 }

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   LocationCodeTakenError,
   LocationParentInvalidError,
@@ -28,7 +29,7 @@ export class CreateLocationUseCase {
     private readonly locations: LocationRepositoryPort,
   ) {}
 
-  async execute(input: CreateLocationInput) {
+  async execute(input: CreateLocationInput, actor: AuditActor) {
     const code = requireTrimmedNonEmpty(input.code, 'code').toUpperCase();
     const name = requireTrimmedNonEmpty(input.name, 'name');
     const parentLocationId =
@@ -42,12 +43,15 @@ export class CreateLocationUseCase {
       throw new LocationCodeTakenError();
     }
 
-    const result = await this.locations.createUnderActiveWarehouse({
-      warehouseId: input.warehouseId,
-      code,
-      name,
-      parentLocationId,
-    });
+    const result = await this.locations.createUnderActiveWarehouse(
+      {
+        warehouseId: input.warehouseId,
+        code,
+        name,
+        parentLocationId,
+      },
+      actor,
+    );
 
     if (!result.ok) {
       if (result.reason === 'warehouse_not_found') {

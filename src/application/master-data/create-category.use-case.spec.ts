@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   CategoryCodeTakenError,
   InvalidMasterDataInputError,
@@ -15,6 +16,7 @@ describe('CreateCategoryUseCase', () => {
     countActiveProducts: jest.fn(),
     deactivateIfNoActiveProducts: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new CreateCategoryUseCase(categories);
 
   beforeEach(() => jest.clearAllMocks());
@@ -31,23 +33,49 @@ describe('CreateCategoryUseCase', () => {
       updatedAt: new Date(),
     });
 
-    const actual = await useCase.execute({
-      code: ' elec ',
-      name: ' Electronics ',
-      description: '  ',
-    });
+    const actual = await useCase.execute(
+      {
+        code: ' elec ',
+        name: ' Electronics ',
+        description: '  ',
+      },
+      actor,
+    );
 
-    expect(categories.create).toHaveBeenCalledWith({
+    expect(categories.create).toHaveBeenCalledWith(
+      {
+        code: 'ELEC',
+        name: 'Electronics',
+        description: null,
+      },
+      actor,
+    );
+    expect(actual.code).toBe('ELEC');
+  });
+
+  it('passes the actor through to the repository', async () => {
+    categories.findByCode.mockResolvedValue(null);
+    categories.create.mockResolvedValue({
+      id: 'c1',
       code: 'ELEC',
       name: 'Electronics',
       description: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
     });
-    expect(actual.code).toBe('ELEC');
+
+    await useCase.execute({ code: 'ELEC', name: 'Electronics' }, actor);
+
+    expect(categories.create).toHaveBeenCalledWith(
+      { code: 'ELEC', name: 'Electronics', description: null },
+      actor,
+    );
   });
 
   it('rejects whitespace-only code', async () => {
     await expect(
-      useCase.execute({ code: '   ', name: 'X' }),
+      useCase.execute({ code: '   ', name: 'X' }, actor),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
   });
 
@@ -63,7 +91,7 @@ describe('CreateCategoryUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ code: 'ELEC', name: 'Y' }),
+      useCase.execute({ code: 'ELEC', name: 'Y' }, actor),
     ).rejects.toBeInstanceOf(CategoryCodeTakenError);
   });
 });

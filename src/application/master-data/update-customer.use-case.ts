@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import { CustomerNotFoundError } from '../../domain/master-data/master-data.errors';
 import {
   normalizeOptionalString,
@@ -25,7 +26,7 @@ export class UpdateCustomerUseCase {
     private readonly customers: CustomerRepositoryPort,
   ) {}
 
-  async execute(input: UpdateCustomerInput) {
+  async execute(input: UpdateCustomerInput, actor: AuditActor) {
     const existing = await this.customers.findById(input.id);
     if (!existing) {
       throw new CustomerNotFoundError();
@@ -36,13 +37,21 @@ export class UpdateCustomerUseCase {
         ? requireTrimmedNonEmpty(input.name, 'name')
         : undefined;
 
-    return this.customers.update(input.id, {
-      name,
-      email: fieldOrUndefined(input.email),
-      phone: fieldOrUndefined(input.phone),
-      address: fieldOrUndefined(input.address),
-      isActive: input.isActive,
-    });
+    const updated = await this.customers.update(
+      input.id,
+      {
+        name,
+        email: fieldOrUndefined(input.email),
+        phone: fieldOrUndefined(input.phone),
+        address: fieldOrUndefined(input.address),
+        isActive: input.isActive,
+      },
+      actor,
+    );
+    if (!updated) {
+      throw new CustomerNotFoundError();
+    }
+    return updated;
   }
 }
 

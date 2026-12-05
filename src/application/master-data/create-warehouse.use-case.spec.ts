@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   InvalidMasterDataInputError,
   WarehouseCodeTakenError,
@@ -15,6 +16,7 @@ describe('CreateWarehouseUseCase', () => {
     countActiveLocations: jest.fn(),
     deactivateIfNoActiveLocations: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new CreateWarehouseUseCase(warehouses);
 
   beforeEach(() => jest.clearAllMocks());
@@ -31,22 +33,28 @@ describe('CreateWarehouseUseCase', () => {
       updatedAt: new Date(),
     });
 
-    const actual = await useCase.execute({
-      code: ' bkk-01 ',
-      name: ' Bangkok ',
-    });
+    const actual = await useCase.execute(
+      {
+        code: ' bkk-01 ',
+        name: ' Bangkok ',
+      },
+      actor,
+    );
 
-    expect(warehouses.create).toHaveBeenCalledWith({
-      code: 'BKK-01',
-      name: 'Bangkok',
-      address: null,
-    });
+    expect(warehouses.create).toHaveBeenCalledWith(
+      {
+        code: 'BKK-01',
+        name: 'Bangkok',
+        address: null,
+      },
+      actor,
+    );
     expect(actual.code).toBe('BKK-01');
   });
 
   it('rejects whitespace-only code', async () => {
     await expect(
-      useCase.execute({ code: '   ', name: 'X' }),
+      useCase.execute({ code: '   ', name: 'X' }, actor),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
   });
 
@@ -62,7 +70,7 @@ describe('CreateWarehouseUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ code: 'BKK-01', name: 'Y' }),
+      useCase.execute({ code: 'BKK-01', name: 'Y' }, actor),
     ).rejects.toBeInstanceOf(WarehouseCodeTakenError);
   });
 });

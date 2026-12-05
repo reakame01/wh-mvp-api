@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import { Product } from '../../../domain/master-data/product';
 
 export const PRODUCT_REPOSITORY = Symbol('PRODUCT_REPOSITORY');
@@ -52,13 +53,19 @@ export interface ProductRepositoryPort {
    */
   createUnderActiveCategory(
     input: ProductCreateInput,
+    actor: AuditActor,
   ): Promise<CreateProductUnderCategoryResult>;
-  update(id: string, input: ProductUpdateInput): Promise<Product>;
+  update(
+    id: string,
+    input: ProductUpdateInput,
+    actor: AuditActor,
+  ): Promise<Product | null>;
   /**
    * When activating or changing categoryId, lock target category and enforce active.
    */
   updateGuardingCategory(
     id: string,
     input: ProductUpdateInput,
+    actor: AuditActor,
   ): Promise<ActivateOrMoveProductResult>;
 }

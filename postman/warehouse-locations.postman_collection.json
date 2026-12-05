@@ -201,6 +201,113 @@
         },
         "url": "{{baseUrl}}/warehouses/{{warehouseId}}"
       }
+    },
+    {
+      "name": "08 Rename warehouse",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Bangkok DC renamed\"\n}"
+        },
+        "url": "{{baseUrl}}/warehouses/{{warehouseId}}"
+      }
+    },
+    {
+      "name": "09 Rename root location",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Zone A renamed\"\n}"
+        },
+        "url": "{{baseUrl}}/locations/{{rootLocationId}}"
+      }
+    },
+    {
+      "name": "Audit trail",
+      "item": [
+        {
+          "name": "Warehouse created then updated",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('created then updated', () => {",
+                  "  pm.expect(body.meta.total).to.eql(2);",
+                  "  pm.expect(body.data.map((row) => row.action)).to.eql(['WAREHOUSE_CREATED', 'WAREHOUSE_UPDATED']);",
+                  "  pm.expect(body.data[0].actor.role).to.eql('Admin');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/audit-logs?entityId={{warehouseId}}&sort=occurredAt:asc&pageSize=20"
+          }
+        },
+        {
+          "name": "Location created then updated",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('created then updated', () => {",
+                  "  pm.expect(body.meta.total).to.eql(2);",
+                  "  pm.expect(body.data.map((row) => row.action)).to.eql(['LOCATION_CREATED', 'LOCATION_UPDATED']);",
+                  "  pm.expect(body.data[0].actor.role).to.eql('Admin');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/audit-logs?entityId={{rootLocationId}}&sort=occurredAt:asc&pageSize=20"
+          }
+        }
+      ]
     }
   ]
 }

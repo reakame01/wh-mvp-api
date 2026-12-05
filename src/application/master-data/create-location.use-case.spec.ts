@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   LocationCodeTakenError,
   LocationParentInvalidError,
@@ -19,6 +20,7 @@ describe('CreateLocationUseCase', () => {
     updateWithWarehouseLock: jest.fn(),
     reparentWithLock: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new CreateLocationUseCase(locations);
 
   beforeEach(() => jest.clearAllMocks());
@@ -39,18 +41,24 @@ describe('CreateLocationUseCase', () => {
       },
     });
 
-    const actual = await useCase.execute({
-      warehouseId: 'w1',
-      code: ' a-01 ',
-      name: ' Aisle 01 ',
-    });
+    const actual = await useCase.execute(
+      {
+        warehouseId: 'w1',
+        code: ' a-01 ',
+        name: ' Aisle 01 ',
+      },
+      actor,
+    );
 
-    expect(locations.createUnderActiveWarehouse).toHaveBeenCalledWith({
-      warehouseId: 'w1',
-      code: 'A-01',
-      name: 'Aisle 01',
-      parentLocationId: null,
-    });
+    expect(locations.createUnderActiveWarehouse).toHaveBeenCalledWith(
+      {
+        warehouseId: 'w1',
+        code: 'A-01',
+        name: 'Aisle 01',
+        parentLocationId: null,
+      },
+      actor,
+    );
     expect(actual.code).toBe('A-01');
   });
 
@@ -70,15 +78,19 @@ describe('CreateLocationUseCase', () => {
       },
     });
 
-    await useCase.execute({
-      warehouseId: 'w1',
-      code: 'A-01',
-      name: 'A',
-      parentLocationId: '',
-    });
+    await useCase.execute(
+      {
+        warehouseId: 'w1',
+        code: 'A-01',
+        name: 'A',
+        parentLocationId: '',
+      },
+      actor,
+    );
 
     expect(locations.createUnderActiveWarehouse).toHaveBeenCalledWith(
       expect.objectContaining({ parentLocationId: null }),
+      actor,
     );
   });
 
@@ -90,7 +102,7 @@ describe('CreateLocationUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ warehouseId: 'w1', code: 'A-01', name: 'A' }),
+      useCase.execute({ warehouseId: 'w1', code: 'A-01', name: 'A' }, actor),
     ).rejects.toBeInstanceOf(WarehouseInactiveError);
   });
 
@@ -102,12 +114,15 @@ describe('CreateLocationUseCase', () => {
     });
 
     await expect(
-      useCase.execute({
-        warehouseId: 'w1',
-        code: 'A-01',
-        name: 'A',
-        parentLocationId: 'l-other',
-      }),
+      useCase.execute(
+        {
+          warehouseId: 'w1',
+          code: 'A-01',
+          name: 'A',
+          parentLocationId: 'l-other',
+        },
+        actor,
+      ),
     ).rejects.toBeInstanceOf(LocationParentInvalidError);
   });
 
@@ -118,7 +133,7 @@ describe('CreateLocationUseCase', () => {
       reason: 'warehouse_not_found',
     });
     await expect(
-      useCase.execute({ warehouseId: 'missing', code: 'A', name: 'A' }),
+      useCase.execute({ warehouseId: 'missing', code: 'A', name: 'A' }, actor),
     ).rejects.toBeInstanceOf(WarehouseNotFoundError);
   });
 
@@ -135,7 +150,7 @@ describe('CreateLocationUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ warehouseId: 'w1', code: 'A-01', name: 'New' }),
+      useCase.execute({ warehouseId: 'w1', code: 'A-01', name: 'New' }, actor),
     ).rejects.toBeInstanceOf(LocationCodeTakenError);
   });
 });

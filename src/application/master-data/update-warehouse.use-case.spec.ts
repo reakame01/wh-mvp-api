@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   InvalidMasterDataInputError,
   WarehouseHasActiveLocationsError,
@@ -16,6 +17,7 @@ describe('UpdateWarehouseUseCase', () => {
     countActiveLocations: jest.fn(),
     deactivateIfNoActiveLocations: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new UpdateWarehouseUseCase(warehouses);
 
   beforeEach(() => jest.clearAllMocks());
@@ -32,7 +34,7 @@ describe('UpdateWarehouseUseCase', () => {
 
   it('validates blank name before deactivate so no partial commit', async () => {
     await expect(
-      useCase.execute({ id: 'w1', isActive: false, name: '   ' }),
+      useCase.execute({ id: 'w1', isActive: false, name: '   ' }, actor),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
     expect(warehouses.deactivateIfNoActiveLocations).not.toHaveBeenCalled();
   });
@@ -43,16 +45,20 @@ describe('UpdateWarehouseUseCase', () => {
       warehouse: { ...warehouse, isActive: false, name: 'Closed' },
     });
 
-    await useCase.execute({
-      id: 'w1',
-      isActive: false,
-      name: 'Closed',
-      address: 'x',
-    });
+    await useCase.execute(
+      {
+        id: 'w1',
+        isActive: false,
+        name: 'Closed',
+        address: 'x',
+      },
+      actor,
+    );
 
     expect(warehouses.deactivateIfNoActiveLocations).toHaveBeenCalledWith(
       'w1',
       { name: 'Closed', address: 'x' },
+      actor,
     );
   });
 
@@ -63,7 +69,7 @@ describe('UpdateWarehouseUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ id: 'w1', isActive: false }),
+      useCase.execute({ id: 'w1', isActive: false }, actor),
     ).rejects.toBeInstanceOf(WarehouseHasActiveLocationsError);
   });
 
@@ -73,14 +79,23 @@ describe('UpdateWarehouseUseCase', () => {
       reason: 'not_found',
     });
     await expect(
-      useCase.execute({ id: 'missing', isActive: false }),
+      useCase.execute({ id: 'missing', isActive: false }, actor),
     ).rejects.toBeInstanceOf(WarehouseNotFoundError);
   });
 
   it('throws when warehouse missing on normal update', async () => {
     warehouses.findById.mockResolvedValue(null);
     await expect(
-      useCase.execute({ id: 'missing', name: 'X' }),
+      useCase.execute({ id: 'missing', name: 'X' }, actor),
+    ).rejects.toBeInstanceOf(WarehouseNotFoundError);
+  });
+
+  it('throws not found when the row disappears under the lock', async () => {
+    warehouses.findById.mockResolvedValue(warehouse);
+    warehouses.update.mockResolvedValue(null);
+
+    await expect(
+      useCase.execute({ id: 'w1', name: 'New' }, actor),
     ).rejects.toBeInstanceOf(WarehouseNotFoundError);
   });
 });

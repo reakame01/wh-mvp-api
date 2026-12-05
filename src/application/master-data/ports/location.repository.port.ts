@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import { Location } from '../../../domain/master-data/location';
 
 export const LOCATION_REPOSITORY = Symbol('LOCATION_REPOSITORY');
@@ -65,16 +66,19 @@ export interface LocationRepositoryPort {
   /** Lock warehouse (and locations), re-check active, then insert. */
   createUnderActiveWarehouse(
     input: LocationCreateInput,
+    actor: AuditActor,
   ): Promise<CreateLocationResult>;
-  /** Lock warehouse, re-check active when resulting row is active, then update. */
+  /** Lock warehouse, then the location row, re-check active, then update. */
   updateWithWarehouseLock(
     id: string,
     fields: Omit<LocationUpdateInput, 'parentLocationId'>,
+    actor: AuditActor,
   ): Promise<UpdateLocationLockedResult>;
   /** Lock warehouse + all locations ordered by id, validate parent/cycle, update. */
   reparentWithLock(
     id: string,
     parentLocationId: string | null,
-    fields?: Omit<LocationUpdateInput, 'parentLocationId'>,
+    fields: Omit<LocationUpdateInput, 'parentLocationId'> | undefined,
+    actor: AuditActor,
   ): Promise<ReparentLocationResult>;
 }

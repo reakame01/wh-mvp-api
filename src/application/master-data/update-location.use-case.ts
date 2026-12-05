@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   LocationCycleError,
   LocationNotFoundError,
@@ -29,7 +30,7 @@ export class UpdateLocationUseCase {
     private readonly locations: LocationRepositoryPort,
   ) {}
 
-  async execute(input: UpdateLocationInput) {
+  async execute(input: UpdateLocationInput, actor: AuditActor) {
     const fields = {
       name:
         input.name !== undefined
@@ -45,6 +46,7 @@ export class UpdateLocationUseCase {
         input.id,
         parentLocationId,
         fields,
+        actor,
       );
       if (!result.ok) {
         if (result.reason === 'not_found') {
@@ -67,6 +69,7 @@ export class UpdateLocationUseCase {
     const result = await this.locations.updateWithWarehouseLock(
       input.id,
       fields,
+      actor,
     );
     if (!result.ok) {
       if (result.reason === 'not_found') {

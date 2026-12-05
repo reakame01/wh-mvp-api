@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   WarehouseHasActiveLocationsError,
   WarehouseNotFoundError,
@@ -23,7 +24,7 @@ export class UpdateWarehouseUseCase {
     private readonly warehouses: WarehouseRepositoryPort,
   ) {}
 
-  async execute(input: UpdateWarehouseInput) {
+  async execute(input: UpdateWarehouseInput, actor: AuditActor) {
     const name =
       input.name !== undefined
         ? requireTrimmedNonEmpty(input.name, 'name')
@@ -35,6 +36,7 @@ export class UpdateWarehouseUseCase {
       const result = await this.warehouses.deactivateIfNoActiveLocations(
         input.id,
         { name, address },
+        actor,
       );
       if (!result.ok) {
         if (result.reason === 'not_found') {
@@ -50,10 +52,18 @@ export class UpdateWarehouseUseCase {
       throw new WarehouseNotFoundError();
     }
 
-    return this.warehouses.update(input.id, {
-      name,
-      address,
-      isActive: input.isActive,
-    });
+    const updated = await this.warehouses.update(
+      input.id,
+      {
+        name,
+        address,
+        isActive: input.isActive,
+      },
+      actor,
+    );
+    if (!updated) {
+      throw new WarehouseNotFoundError();
+    }
+    return updated;
   }
 }

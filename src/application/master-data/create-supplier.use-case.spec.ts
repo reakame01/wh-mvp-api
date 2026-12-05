@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   InvalidMasterDataInputError,
   SupplierCodeTakenError,
@@ -13,6 +14,7 @@ describe('CreateSupplierUseCase', () => {
     create: jest.fn(),
     update: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new CreateSupplierUseCase(suppliers);
 
   beforeEach(() => jest.clearAllMocks());
@@ -31,20 +33,26 @@ describe('CreateSupplierUseCase', () => {
       updatedAt: new Date(),
     });
 
-    await useCase.execute({ code: ' acme ', name: ' Acme Co ', email: '  ' });
+    await useCase.execute(
+      { code: ' acme ', name: ' Acme Co ', email: '  ' },
+      actor,
+    );
 
-    expect(suppliers.create).toHaveBeenCalledWith({
-      code: 'ACME',
-      name: 'Acme Co',
-      email: null,
-      phone: null,
-      address: null,
-    });
+    expect(suppliers.create).toHaveBeenCalledWith(
+      {
+        code: 'ACME',
+        name: 'Acme Co',
+        email: null,
+        phone: null,
+        address: null,
+      },
+      actor,
+    );
   });
 
   it('rejects blank name', async () => {
     await expect(
-      useCase.execute({ code: 'X', name: '  ' }),
+      useCase.execute({ code: 'X', name: '  ' }, actor),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
   });
 
@@ -62,7 +70,7 @@ describe('CreateSupplierUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ code: 'ACME', name: 'Y' }),
+      useCase.execute({ code: 'ACME', name: 'Y' }, actor),
     ).rejects.toBeInstanceOf(SupplierCodeTakenError);
   });
 });

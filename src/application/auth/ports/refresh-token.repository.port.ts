@@ -1,3 +1,5 @@
+import type { AuditActor } from '../../audit/audit-entry';
+
 export const REFRESH_TOKEN_REPOSITORY = Symbol('REFRESH_TOKEN_REPOSITORY');
 
 export type RefreshTokenRecord = {
@@ -17,7 +19,15 @@ export type CreateRefreshTokenInput = {
 
 export interface RefreshTokenRepositoryPort {
   create(input: CreateRefreshTokenInput): Promise<RefreshTokenRecord>;
+  createForLogin(
+    input: CreateRefreshTokenInput,
+    actor: AuditActor,
+  ): Promise<RefreshTokenRecord>;
   findByTokenHash(tokenHash: string): Promise<RefreshTokenRecord | null>;
   revoke(id: string, replacedByTokenId?: string): Promise<void>;
   revokeAllForUser(userId: string): Promise<void>;
+  revokeForLogout(input: {
+    actor: AuditActor;
+    tokenId: string | null;
+  }): Promise<void>;
 }

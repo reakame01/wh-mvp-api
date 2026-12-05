@@ -6,6 +6,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { toAuditActor } from '../common/to-audit-actor';
 import { GetMeUseCase } from '../../application/auth/get-me.use-case';
 import { LoginUseCase } from '../../application/auth/login.use-case';
 import { LogoutUseCase } from '../../application/auth/logout.use-case';
@@ -46,7 +47,7 @@ export class AuthController {
     @Body() dto: LogoutDto,
   ): Promise<void> {
     await this.logoutUseCase.execute({
-      userId: user.userId,
+      actor: toAuditActor(user),
       refreshToken: dto.refreshToken,
     });
   }

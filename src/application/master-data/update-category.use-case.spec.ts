@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   CategoryHasActiveProductsError,
   CategoryNotFoundError,
@@ -15,6 +16,7 @@ describe('UpdateCategoryUseCase', () => {
     countActiveProducts: jest.fn(),
     deactivateIfNoActiveProducts: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new UpdateCategoryUseCase(categories);
 
   beforeEach(() => jest.clearAllMocks());
@@ -26,7 +28,7 @@ describe('UpdateCategoryUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ id: 'c1', isActive: false }),
+      useCase.execute({ id: 'c1', isActive: false }, actor),
     ).rejects.toBeInstanceOf(CategoryHasActiveProductsError);
   });
 
@@ -37,7 +39,7 @@ describe('UpdateCategoryUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ id: 'missing', isActive: false }),
+      useCase.execute({ id: 'missing', isActive: false }, actor),
     ).rejects.toBeInstanceOf(CategoryNotFoundError);
   });
 
@@ -61,12 +63,56 @@ describe('UpdateCategoryUseCase', () => {
       updatedAt: new Date(),
     });
 
-    const actual = await useCase.execute({ id: 'c1', name: ' New ' });
-    expect(categories.update).toHaveBeenCalledWith('c1', {
-      name: 'New',
-      description: undefined,
-      isActive: undefined,
-    });
+    const actual = await useCase.execute({ id: 'c1', name: ' New ' }, actor);
+    expect(categories.update).toHaveBeenCalledWith(
+      'c1',
+      {
+        name: 'New',
+        description: undefined,
+        isActive: undefined,
+      },
+      actor,
+    );
     expect(actual.name).toBe('New');
+  });
+
+  it('passes the actor when deactivating', async () => {
+    categories.deactivateIfNoActiveProducts.mockResolvedValue({
+      ok: true,
+      category: {
+        id: 'c1',
+        code: 'ELEC',
+        name: 'Old',
+        description: null,
+        isActive: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+
+    await useCase.execute({ id: 'c1', isActive: false }, actor);
+
+    expect(categories.deactivateIfNoActiveProducts).toHaveBeenCalledWith(
+      'c1',
+      { name: undefined, description: undefined },
+      actor,
+    );
+  });
+
+  it('throws not found when the row disappears under the lock', async () => {
+    categories.findById.mockResolvedValue({
+      id: 'c1',
+      code: 'ELEC',
+      name: 'Old',
+      description: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    categories.update.mockResolvedValue(null);
+
+    await expect(
+      useCase.execute({ id: 'c1', name: 'New' }, actor),
+    ).rejects.toBeInstanceOf(CategoryNotFoundError);
   });
 });

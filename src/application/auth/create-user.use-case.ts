@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   ForbiddenError,
   UserEmailTakenError,
@@ -15,7 +16,7 @@ import {
 } from './ports/user.repository.port';
 
 export type CreateUserInput = {
-  actorRole: Role;
+  actor: AuditActor;
   email: string;
   password: string;
   fullName: string;
@@ -32,7 +33,7 @@ export class CreateUserUseCase {
   ) {}
 
   async execute(input: CreateUserInput) {
-    if (input.actorRole !== Role.Admin) {
+    if (input.actor.role !== Role.Admin) {
       throw new ForbiddenError('Only Admin can create users');
     }
     const email = input.email.trim().toLowerCase();
@@ -41,12 +42,15 @@ export class CreateUserUseCase {
       throw new UserEmailTakenError();
     }
     const passwordHash = await this.passwords.hash(input.password);
-    const user = await this.users.create({
-      email,
-      passwordHash,
-      fullName: input.fullName.trim(),
-      role: input.role,
-    });
+    const user = await this.users.create(
+      {
+        email,
+        passwordHash,
+        fullName: input.fullName.trim(),
+        role: input.role,
+      },
+      input.actor,
+    );
     return toPublicUser(user);
   }
 }

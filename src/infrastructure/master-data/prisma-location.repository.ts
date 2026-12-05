@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { AuditActor } from '../../application/audit/audit-entry';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  definedAuditFields,
+  masterDataCreatedSnapshot,
+  masterDataPatchSnapshot,
+} from '../../application/audit/master-data-snapshots';
 import {
   CreateLocationResult,
   LocationCreateInput,
@@ -9,6 +16,7 @@ import {
   ReparentLocationResult,
   UpdateLocationLockedResult,
 } from '../../application/master-data/ports/location.repository.port';
+import { writeAudit } from '../audit/write-audit';
 import { wouldCreateLocationCycle } from '../../domain/master-data/location-tree';
 import { Location } from '../../domain/master-data/location';
 import { PrismaService } from '../prisma/prisma.service';
@@ -94,6 +102,7 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
 
   async createUnderActiveWarehouse(
     input: LocationCreateInput,
+    actor: AuditActor,
   ): Promise<CreateLocationResult> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
@@ -138,6 +147,13 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
           parentLocationId,
         },
       });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['location.create'],
+        actor,
+        entityId: location.id,
+        ...masterDataCreatedSnapshot('LOCATION', location),
+        metadata: null,
+      });
       return { ok: true, location };
     });
   }
@@ -145,6 +161,7 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
   async updateWithWarehouseLock(
     id: string,
     fields: Omit<LocationUpdateInput, 'parentLocationId'>,
+    actor: AuditActor,
   ): Promise<UpdateLocationLockedResult> {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.location.findUnique({ where: { id } });
@@ -162,8 +179,16 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
         return { ok: false, reason: 'warehouse_not_found' };
       }
 
+      await tx.$queryRaw`
+        SELECT id FROM locations WHERE id = ${id} FOR UPDATE
+      `;
+      const locked = await tx.location.findUnique({ where: { id } });
+      if (!locked) {
+        return { ok: false, reason: 'not_found' };
+      }
+
       const willBeActive =
-        fields.isActive !== undefined ? fields.isActive : existing.isActive;
+        fields.isActive !== undefined ? fields.isActive : locked.isActive;
       if (willBeActive && !warehouse.isActive) {
         return { ok: false, reason: 'warehouse_inactive' };
       }
@@ -175,6 +200,18 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
           isActive: fields.isActive,
         },
       });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['location.update'],
+        actor,
+        entityId: location.id,
+        ...masterDataPatchSnapshot(
+          'LOCATION',
+          locked,
+          location,
+          definedAuditFields(fields),
+        ),
+        metadata: null,
+      });
       return { ok: true, location };
     });
   }
@@ -182,7 +219,8 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
   async reparentWithLock(
     id: string,
     parentLocationId: string | null,
-    fields?: Omit<LocationUpdateInput, 'parentLocationId'>,
+    fields: Omit<LocationUpdateInput, 'parentLocationId'> | undefined,
+    actor: AuditActor,
   ): Promise<ReparentLocationResult> {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.location.findUnique({ where: { id } });
@@ -234,6 +272,10 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
         }
       }
 
+      const before = await tx.location.findUnique({ where: { id } });
+      if (!before) {
+        return { ok: false, reason: 'not_found' };
+      }
       const updated = await tx.location.update({
         where: { id },
         data: {
@@ -241,6 +283,16 @@ export class PrismaLocationRepository implements LocationRepositoryPort {
           name: fields?.name,
           isActive: fields?.isActive,
         },
+      });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['location.update'],
+        actor,
+        entityId: updated.id,
+        ...masterDataPatchSnapshot('LOCATION', before, updated, {
+          parentLocationId,
+          ...definedAuditFields(fields ?? {}),
+        }),
+        metadata: null,
       });
       return { ok: true, location: updated };
     });

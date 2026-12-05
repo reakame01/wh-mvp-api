@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import { Supplier } from '../../../domain/master-data/supplier';
 
 export const SUPPLIER_REPOSITORY = Symbol('SUPPLIER_REPOSITORY');
@@ -30,6 +31,10 @@ export interface SupplierRepositoryPort {
   findById(id: string): Promise<Supplier | null>;
   findByCode(code: string): Promise<Supplier | null>;
   list(query: SupplierListQuery): Promise<{ items: Supplier[]; total: number }>;
-  create(input: SupplierCreateInput): Promise<Supplier>;
-  update(id: string, input: SupplierUpdateInput): Promise<Supplier>;
+  create(input: SupplierCreateInput, actor: AuditActor): Promise<Supplier>;
+  update(
+    id: string,
+    input: SupplierUpdateInput,
+    actor: AuditActor,
+  ): Promise<Supplier | null>;
 }
