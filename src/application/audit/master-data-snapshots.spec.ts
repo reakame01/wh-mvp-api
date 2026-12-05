@@ -113,6 +113,7 @@ describe('master data audit snapshots', () => {
       categoryId: 'c1',
       unit: 'EA',
       reorderPoint: '10.0000',
+      standardCost: '9.0000',
       imageUrl: null,
       isActive: true,
     });
@@ -154,6 +155,32 @@ describe('master data audit snapshots', () => {
         { name: undefined, email: undefined },
       ),
     ).toEqual({ before: {}, after: {} });
+  });
+
+  it('records a standard cost patch and leaves it out when it was not sent', () => {
+    expect(
+      masterDataPatchSnapshot(
+        'PRODUCT',
+        { standardCost: new Prisma.Decimal('1'), name: 'Bolt' },
+        { standardCost: '2.5', name: 'Bolt' },
+        { standardCost: '2.5' },
+      ),
+    ).toEqual({
+      before: { standardCost: '1.0000' },
+      after: { standardCost: '2.5000' },
+    });
+
+    expect(
+      masterDataPatchSnapshot(
+        'PRODUCT',
+        { standardCost: '1.0000', name: 'Bolt' },
+        { standardCost: '1.0000', name: 'Renamed' },
+        { name: 'Renamed' },
+      ),
+    ).toEqual({
+      before: { name: 'Bolt' },
+      after: { name: 'Renamed' },
+    });
   });
 
   it('formats a product reorder point on both sides of a patch', () => {

@@ -17,6 +17,7 @@ const sample = {
   categoryId: 'c1',
   unit: 'EA',
   reorderPoint: '0.0000',
+  standardCost: '0.0000',
   imageUrl: null as string | null,
   isActive: true,
   createdAt: new Date(),
@@ -79,6 +80,26 @@ describe('UpdateProductUseCase', () => {
     await expect(
       useCase.execute({ id: 'p1', categoryId: 'missing' }, actor),
     ).rejects.toBeInstanceOf(CategoryNotFoundError);
+  });
+
+  it('passes a standard cost without the category guard', async () => {
+    products.findById.mockResolvedValue(sample);
+    products.update.mockResolvedValue({ ...sample, standardCost: '9.9900' });
+
+    await useCase.execute({ id: 'p1', standardCost: '9.99' }, actor);
+
+    expect(products.update).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ standardCost: '9.99' }),
+      actor,
+    );
+    expect(products.updateGuardingCategory).not.toHaveBeenCalled();
+  });
+
+  it('rejects a standard cost that exceeds Decimal(18,4)', async () => {
+    await expect(
+      useCase.execute({ id: 'p1', standardCost: '100000000000000' }, actor),
+    ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
   });
 
   it('updates without category guard when only renaming', async () => {

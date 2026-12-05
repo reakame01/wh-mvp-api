@@ -9,6 +9,7 @@ import {
 import {
   normalizeOptionalString,
   requireNonNegativeDecimal,
+  requireStandardCost,
   requireTrimmedNonEmpty,
 } from '../../domain/master-data/normalize';
 import {
@@ -23,6 +24,7 @@ export type UpdateProductInput = {
   categoryId?: string;
   unit?: string;
   reorderPoint?: string | number;
+  standardCost?: string;
   imageUrl?: string | null;
   isActive?: boolean;
 };
@@ -51,6 +53,10 @@ export class UpdateProductUseCase {
       input.reorderPoint !== undefined
         ? requireNonNegativeDecimal(input.reorderPoint)
         : undefined;
+    const standardCost =
+      input.standardCost === undefined
+        ? undefined
+        : requireStandardCost(input.standardCost);
     const barcode =
       input.barcode === undefined
         ? undefined
@@ -79,6 +85,7 @@ export class UpdateProductUseCase {
           categoryId,
           unit,
           reorderPoint,
+          ...(standardCost !== undefined ? { standardCost } : {}),
           imageUrl,
           isActive: input.isActive,
         },
@@ -109,6 +116,7 @@ export class UpdateProductUseCase {
         categoryId,
         unit,
         reorderPoint,
+        ...(standardCost !== undefined ? { standardCost } : {}),
         imageUrl,
         isActive: input.isActive,
       },

@@ -19,6 +19,7 @@ export type ProductCreateInput = {
   categoryId: string;
   unit: string;
   reorderPoint: string;
+  standardCost?: string;
   imageUrl?: string | null;
 };
 
@@ -28,6 +29,7 @@ export type ProductUpdateInput = {
   categoryId?: string;
   unit?: string;
   reorderPoint?: string;
+  standardCost?: string;
   imageUrl?: string | null;
   isActive?: boolean;
 };
