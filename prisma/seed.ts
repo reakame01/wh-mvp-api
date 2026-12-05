@@ -5,33 +5,36 @@ import { rolesForPermission } from '../src/domain/auth/permission-matrix';
 
 const prisma = new PrismaClient();
 
-const PERMISSION_DESCRIPTIONS: Record<(typeof PERMISSION_CODES)[number], string> =
-  {
-    'users:read': 'List and get users',
-    'users:write': 'Create and update users',
-    'categories:read': 'Read categories',
-    'categories:write': 'Create and update categories',
-    'suppliers:read': 'Read suppliers',
-    'suppliers:write': 'Create and update suppliers',
-    'products:read': 'Read products',
-    'products:write': 'Create and update products',
-    'warehouses:read': 'Read warehouses',
-    'warehouses:write': 'Create and update warehouses',
-    'locations:read': 'Read locations',
-    'locations:write': 'Create and update locations',
-    'stock:read': 'Read stock balances and movements',
-    'stock:write': 'Record stock adjustments',
-    'inbound:read': 'Read purchase orders and goods receipts',
-    'inbound:write': 'Create purchase orders and goods receipts',
-    'customers:read': 'Read customers',
-    'customers:write': 'Create and update customers',
-    'outbound:read': 'Read sales orders',
-    'outbound:write': 'Create, confirm, allocate, and cancel sales orders',
-    'outbound:fulfil': 'Pick and ship sales orders',
-    'transfer:read': 'Read stock transfers',
-    'transfer:write': 'Create and cancel stock transfers',
-    'transfer:fulfil': 'Dispatch and receive stock transfers',
-  };
+const PERMISSION_DESCRIPTIONS: Record<
+  (typeof PERMISSION_CODES)[number],
+  string
+> = {
+  'users:read': 'List and get users',
+  'users:write': 'Create and update users',
+  'categories:read': 'Read categories',
+  'categories:write': 'Create and update categories',
+  'suppliers:read': 'Read suppliers',
+  'suppliers:write': 'Create and update suppliers',
+  'products:read': 'Read products',
+  'products:write': 'Create and update products',
+  'warehouses:read': 'Read warehouses',
+  'warehouses:write': 'Create and update warehouses',
+  'locations:read': 'Read locations',
+  'locations:write': 'Create and update locations',
+  'stock:read': 'Read stock balances and movements',
+  'stock:write': 'Record stock adjustments',
+  'inbound:read': 'Read purchase orders and goods receipts',
+  'inbound:write': 'Create purchase orders and goods receipts',
+  'customers:read': 'Read customers',
+  'customers:write': 'Create and update customers',
+  'outbound:read': 'Read sales orders',
+  'outbound:write': 'Create, confirm, allocate, and cancel sales orders',
+  'outbound:fulfil': 'Pick and ship sales orders',
+  'transfer:read': 'Read stock transfers',
+  'transfer:write': 'Create and cancel stock transfers',
+  'transfer:fulfil': 'Dispatch and receive stock transfers',
+  'audit:read': 'Read the audit log',
+};
 
 function toPrismaRole(role: string): Role {
   return role as Role;

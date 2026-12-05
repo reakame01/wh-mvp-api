@@ -2,6 +2,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { AuditExceptionFilter } from './presentation/common/filters/audit-exception.filter';
 import { AuthExceptionFilter } from './presentation/common/filters/auth-exception.filter';
 import { InboundExceptionFilter } from './presentation/common/filters/inbound-exception.filter';
 import { MasterDataExceptionFilter } from './presentation/common/filters/master-data-exception.filter';
@@ -26,6 +27,7 @@ async function bootstrap(): Promise<void> {
     new InboundExceptionFilter(),
     new OutboundExceptionFilter(),
     new TransferExceptionFilter(),
+    new AuditExceptionFilter(),
     new PrismaExceptionFilter(),
   );
   const config = app.get(ConfigService);

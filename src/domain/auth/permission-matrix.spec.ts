@@ -107,6 +107,20 @@ describe('permission matrix (seed rules)', () => {
     ]);
   });
 
+  it('grants audit:read to Manager and Admin only', () => {
+    expect(rolesForPermission('audit:read')).toEqual([
+      Role.Manager,
+      Role.Admin,
+    ]);
+    const auditRead = buildRolePermissionPairs().filter(
+      (pair) => pair.code === 'audit:read',
+    );
+    expect(auditRead.map((pair) => pair.role)).toEqual([
+      Role.Manager,
+      Role.Admin,
+    ]);
+  });
+
   it('does not give Viewer any write permission', () => {
     const viewerWrites = buildRolePermissionPairs().filter(
       (p) => p.role === Role.Viewer && p.code.endsWith(':write'),

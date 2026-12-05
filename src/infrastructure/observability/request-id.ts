@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 /** Client ids are restricted so a header cannot inject extra log lines. */
-const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+export const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
 /**
  * Keeps a single well-formed `X-Request-Id` and replaces anything else

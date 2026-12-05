@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
+import { AuditModule } from './presentation/audit/audit.module';
 import { AuthModule } from './presentation/auth/auth.module';
 import { RequestIdMiddleware } from './presentation/common/middleware/request-id.middleware';
 import { HealthModule } from './presentation/health/health.module';
@@ -24,6 +25,7 @@ import { TransferModule } from './presentation/transfer/transfer.module';
     PrismaModule,
     HealthModule,
     AuthModule,
+    AuditModule,
     MasterDataModule,
     StockModule,
     InboundModule,

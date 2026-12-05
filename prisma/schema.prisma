@@ -89,6 +89,7 @@ model User {
   transfersDispatched     StockTransfer[] @relation("TransferDispatchedBy")
   transfersReceived       StockTransfer[] @relation("TransferReceivedBy")
   transfersCancelled      StockTransfer[] @relation("TransferCancelledBy")
+  auditLogs               AuditLog[]
 
   @@map("users")
 }
@@ -475,4 +476,24 @@ model StockTransferLine {
   @@index([fromLocationId])
   @@index([toLocationId])
   @@map("stock_transfer_lines")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  actorUserId String?  @map("actor_user_id")
+  actorRole   Role?    @map("actor_role")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  requestId   String?  @map("request_id")
+  before      Json?
+  after       Json?
+  metadata    Json?
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([occurredAt(sort: Desc)], map: "audit_logs_occurred_at_idx")
+  @@index([entityType, entityId, occurredAt(sort: Desc)], map: "audit_logs_entity_idx")
+  @@index([actorUserId, occurredAt(sort: Desc)], map: "audit_logs_actor_idx")
+  @@map("audit_logs")
 }
