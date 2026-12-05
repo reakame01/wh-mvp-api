@@ -20,6 +20,7 @@ const CREATED_FIELDS: Record<MasterDataEntityType, readonly string[]> = {
     'categoryId',
     'unit',
     'reorderPoint',
+    'standardCost',
     'imageUrl',
     'isActive',
   ],
@@ -37,13 +38,18 @@ const PATCH_FIELDS: Record<MasterDataEntityType, readonly string[]> = {
     'categoryId',
     'unit',
     'reorderPoint',
+    'standardCost',
     'imageUrl',
     'isActive',
   ],
 };
 
 function formatField(key: string, value: unknown): unknown {
-  if (key !== 'reorderPoint' || value === null || value === undefined) {
+  if (
+    (key !== 'reorderPoint' && key !== 'standardCost') ||
+    value === null ||
+    value === undefined
+  ) {
     return value ?? null;
   }
   return new Prisma.Decimal(value as Prisma.Decimal.Value).toFixed(4);

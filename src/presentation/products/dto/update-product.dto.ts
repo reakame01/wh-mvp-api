@@ -32,6 +32,12 @@ export class UpdateProductDto {
   @IsNotEmpty()
   reorderPoint?: string;
 
+  /** Send as JSON string (not number) to avoid float precision loss. */
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  standardCost?: string;
+
   @IsOptional()
   @IsString()
   imageUrl?: string | null;

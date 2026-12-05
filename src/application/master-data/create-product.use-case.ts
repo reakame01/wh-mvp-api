@@ -9,6 +9,7 @@ import {
 import {
   normalizeOptionalString,
   requireNonNegativeDecimal,
+  requireStandardCost,
   requireTrimmedNonEmpty,
 } from '../../domain/master-data/normalize';
 import {
@@ -23,6 +24,7 @@ export type CreateProductInput = {
   categoryId: string;
   unit: string;
   reorderPoint: string | number;
+  standardCost?: string;
   imageUrl?: string | null;
 };
 
@@ -39,6 +41,10 @@ export class CreateProductUseCase {
     const unit = requireTrimmedNonEmpty(input.unit, 'unit').toUpperCase();
     const categoryId = requireTrimmedNonEmpty(input.categoryId, 'categoryId');
     const reorderPoint = requireNonNegativeDecimal(input.reorderPoint);
+    const standardCost =
+      input.standardCost === undefined
+        ? undefined
+        : requireStandardCost(input.standardCost);
     const barcode = normalizeOptionalString(input.barcode);
     const imageUrl = normalizeOptionalString(input.imageUrl);
 
@@ -60,6 +66,7 @@ export class CreateProductUseCase {
         unit,
         categoryId,
         reorderPoint,
+        ...(standardCost !== undefined ? { standardCost } : {}),
         barcode: barcode === undefined ? null : barcode,
         imageUrl: imageUrl === undefined ? null : imageUrl,
       },

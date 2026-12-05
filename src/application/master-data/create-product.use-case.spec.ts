@@ -37,6 +37,7 @@ describe('CreateProductUseCase', () => {
         unit: 'EA',
         reorderPoint: '0',
         imageUrl: null,
+        standardCost: '0.0000',
         isActive: true,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -69,6 +70,72 @@ describe('CreateProductUseCase', () => {
     );
   });
 
+  it('stores a supplied standard cost and omits it when absent', async () => {
+    products.findBySku.mockResolvedValue(null);
+    products.createUnderActiveCategory.mockResolvedValue({
+      ok: true,
+      product: {
+        id: 'p1',
+        sku: 'SKU-1',
+        barcode: null,
+        name: 'Widget',
+        categoryId: 'c1',
+        unit: 'EA',
+        reorderPoint: '0',
+        imageUrl: null,
+        standardCost: '12.5000',
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+
+    await useCase.execute(
+      {
+        sku: 'SKU-1',
+        name: 'Widget',
+        categoryId: 'c1',
+        unit: 'EA',
+        reorderPoint: '0',
+        standardCost: '12.5',
+      },
+      actor,
+    );
+    expect(products.createUnderActiveCategory).toHaveBeenCalledWith(
+      expect.objectContaining({ standardCost: '12.5' }),
+      actor,
+    );
+
+    await useCase.execute(
+      {
+        sku: 'SKU-2',
+        name: 'Widget',
+        categoryId: 'c1',
+        unit: 'EA',
+        reorderPoint: '0',
+      },
+      actor,
+    );
+    const passed = products.createUnderActiveCategory.mock.calls[1][0];
+    expect(passed).not.toHaveProperty('standardCost');
+  });
+
+  it('rejects a standard cost with more than four decimal places', async () => {
+    await expect(
+      useCase.execute(
+        {
+          sku: 'SKU-1',
+          name: 'Widget',
+          categoryId: 'c1',
+          unit: 'EA',
+          reorderPoint: '0',
+          standardCost: '1.23456',
+        },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
+  });
+
   it('rejects negative reorderPoint', async () => {
     await expect(
       useCase.execute(
@@ -94,6 +161,7 @@ describe('CreateProductUseCase', () => {
       unit: 'EA',
       reorderPoint: '0',
       imageUrl: null,
+      standardCost: '0.0000',
       isActive: true,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -124,6 +192,7 @@ describe('CreateProductUseCase', () => {
       unit: 'EA',
       reorderPoint: '0',
       imageUrl: null,
+      standardCost: '0.0000',
       isActive: true,
       createdAt: new Date(),
       updatedAt: new Date(),

@@ -58,6 +58,7 @@ function mapProduct(row: PrismaProduct): Product {
     categoryId: row.categoryId,
     unit: row.unit,
     reorderPoint: row.reorderPoint.toFixed(4),
+    standardCost: row.standardCost.toFixed(4),
     imageUrl: row.imageUrl,
     isActive: row.isActive,
     createdAt: row.createdAt,
@@ -140,6 +141,10 @@ export class PrismaProductRepository implements ProductRepositoryPort {
           categoryId: input.categoryId,
           unit: input.unit,
           reorderPoint: new Prisma.Decimal(input.reorderPoint),
+          standardCost:
+            input.standardCost !== undefined
+              ? new Prisma.Decimal(input.standardCost)
+              : undefined,
           imageUrl: input.imageUrl ?? null,
         },
       });
@@ -182,6 +187,10 @@ export class PrismaProductRepository implements ProductRepositoryPort {
           reorderPoint:
             input.reorderPoint !== undefined
               ? new Prisma.Decimal(input.reorderPoint)
+              : undefined,
+          standardCost:
+            input.standardCost !== undefined
+              ? new Prisma.Decimal(input.standardCost)
               : undefined,
           imageUrl: input.imageUrl,
           isActive: input.isActive,
@@ -253,6 +262,10 @@ export class PrismaProductRepository implements ProductRepositoryPort {
           reorderPoint:
             input.reorderPoint !== undefined
               ? new Prisma.Decimal(input.reorderPoint)
+              : undefined,
+          standardCost:
+            input.standardCost !== undefined
+              ? new Prisma.Decimal(input.standardCost)
               : undefined,
           imageUrl: input.imageUrl,
           isActive: input.isActive,

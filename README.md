@@ -90,7 +90,7 @@ Location codes are unique per warehouse. Deactivating a warehouse is blocked whi
 | GET/POST | `/suppliers` | `suppliers:read` / `write` | list / create |
 | GET/PATCH | `/suppliers/:id` | `suppliers:read` / `write` | detail / update / soft deactivate |
 | GET/POST | `/products` | `products:read` / `write` | list (`categoryId`, `search` on sku/name/barcode) / create |
-| GET/PATCH | `/products/:id` | `products:read` / `write` | detail / update; blank barcode → null; `reorderPoint` as decimal string |
+| GET/PATCH | `/products/:id` | `products:read` / `write` | detail / update; blank barcode → null; `reorderPoint` and optional `standardCost` as decimal strings |
 
 SKU and codes are trimmed/uppercased. Product create/activate requires an **active** category.
 
@@ -107,6 +107,14 @@ SKU and codes are trimmed/uppercased. Product create/activate requires an **acti
 Stock is checked first, so a product with both stock and an open purchase order returns `PRODUCT_HAS_STOCK`. A rejected deactivation writes no audit row. A successful one writes `PRODUCT_UPDATED` or `LOCATION_UPDATED` with `isActive` true → false.
 
 Goods receipts, adjustments, transfer dispatch, transfer receive, and allocation lock the product and bin with `FOR SHARE` and decide `isActive` from that locked read. Dispatch also rejects an inactive destination bin with `409 LOCATION_INACTIVE` (the transfer stays `DRAFT`). Receive still accepts an inactive destination so in-transit stock can land.
+
+## Dashboard (Stage 7.6)
+
+`GET /dashboard/summary` (`stock:read`, every role) returns one snapshot: on-hand value, in-transit value, up to 10 low-stock products, the 10 latest movements, and open document counts. Optional `warehouseId` limits balances, low stock, movements, sales orders, and transfers. Purchase-order counts stay global because a purchase order has no warehouse. An unknown id is `404 WAREHOUSE_NOT_FOUND`. Any other query key is `400`.
+
+`standardCost` is a reference unit cost on the product (decimal string, at most 4 places, default `0.0000`). Stock value is `on_hand × standardCost`, including inactive bins and inactive products, rounded half-up to cents. It is not a costing method and receipts do not change it.
+
+Dashboard low stock is per product: active products with `reorderPoint > 0` whose available quantity in active bins is at or below that point. `GET /stock/balances?lowStock=true` stays per bin (`on_hand <= reorder_point`).
 
 ## Stock ledger (Stage 3)
 

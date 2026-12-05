@@ -19,6 +19,7 @@ describe('GetProductUseCase', () => {
       categoryId: 'c1',
       unit: 'EA',
       reorderPoint: '0.0000',
+      standardCost: '0.0000',
       imageUrl: null,
       isActive: true,
       createdAt: new Date(),

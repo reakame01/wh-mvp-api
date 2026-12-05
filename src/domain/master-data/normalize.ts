@@ -43,3 +43,16 @@ export function requireNonNegativeDecimal(
   }
   return raw;
 }
+
+const STANDARD_COST_PATTERN = /^\d{1,14}(\.\d{1,4})?$/;
+
+/** Non-negative standard cost within Decimal(18,4). */
+export function requireStandardCost(value: string): string {
+  const raw = value.trim();
+  if (!STANDARD_COST_PATTERN.test(raw)) {
+    throw new InvalidMasterDataInputError(
+      'standardCost must be a non-negative decimal with at most 4 decimal places',
+    );
+  }
+  return raw;
+}
