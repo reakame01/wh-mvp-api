@@ -109,6 +109,14 @@ Schema: append-only `stock_movements` + `stock_balances` projection (ADR 0003).
 - Response `available` = `onHand - reserved` (derived; Stage 3 `reserved` is always `0`)
 - DB CHECKs + immutability trigger on movements
 
+## Observability (Stage 7.1)
+
+Every response, including `401`, `403`, and `404`, carries `X-Request-Id`. A valid request header (`^[A-Za-z0-9._-]{1,128}$`) is echoed; anything else is replaced with a UUID. One JSON access line is written when the response finishes. It never includes headers, the body, or the query string.
+
+```json
+{"requestId":"order-sync.2026-12-05_01","method":"GET","path":"/stock/balances","status":200,"durationMs":12.4,"userId":"8c0e…"}
+```
+
 ## Scripts
 
 | Script | Description |
