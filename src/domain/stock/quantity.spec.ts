@@ -26,7 +26,9 @@ describe('quantity helpers', () => {
     expect(() => parseDecimalStringToScaled('100000000000000')).toThrow(
       InvalidStockInputError,
     );
-    expect(() => parseDecimalStringToScaled('-99999999999999.9999')).not.toThrow();
+    expect(() =>
+      parseDecimalStringToScaled('-99999999999999.9999'),
+    ).not.toThrow();
     expect(() =>
       parseDecimalStringToScaled('99999999999999.9999'),
     ).not.toThrow();

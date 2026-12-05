@@ -70,9 +70,7 @@ export interface StockTransferQueryPort {
 }
 
 export type DispatchTransferFailure =
-  | 'product_inactive'
-  | 'location_inactive'
-  | 'insufficient';
+  'product_inactive' | 'location_inactive' | 'insufficient';
 
 export type DispatchTransferResult =
   | { ok: true; transfer: StockTransfer }

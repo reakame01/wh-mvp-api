@@ -3,7 +3,6 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
-import { PrismaService } from './../src/infrastructure/prisma/prisma.service';
 import { HealthStatus } from './../src/application/health/health.service';
 
 describe('HealthController (e2e)', () => {
@@ -12,16 +11,7 @@ describe('HealthController (e2e)', () => {
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      .overrideProvider(PrismaService)
-      .useValue({
-        onModuleInit: (): Promise<void> => Promise.resolve(),
-        onModuleDestroy: (): Promise<void> => Promise.resolve(),
-        isHealthy: (): Promise<boolean> => Promise.resolve(true),
-        $connect: (): Promise<void> => Promise.resolve(),
-        $disconnect: (): Promise<void> => Promise.resolve(),
-      })
-      .compile();
+    }).compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
