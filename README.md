@@ -109,6 +109,17 @@ Schema: append-only `stock_movements` + `stock_balances` projection (ADR 0003).
 - Response `available` = `onHand - reserved` (derived; Stage 3 `reserved` is always `0`)
 - DB CHECKs + immutability trigger on movements
 
+## Audit log (Stage 7.2)
+
+`audit_logs` is append-only. A database trigger rejects `UPDATE` and `DELETE` with `AUDIT_LOG_IMMUTABLE`. The actor's role is copied onto the row at write time. `audit:read` is granted to Manager and Admin only (re-run `npm run prisma:seed` on an existing database to grant it).
+
+| Method | Path | Permission | Notes |
+|--------|------|------------|-------|
+| GET | `/audit-logs` | `audit:read` | filters `entityType`, `entityId`, `actorUserId`, `action`, `requestId`, `from` (inclusive), `to` (exclusive); sort `occurredAt` (default desc) |
+| GET | `/audit-logs/:id` | `audit:read` | `404 AUDIT_LOG_NOT_FOUND` |
+
+Business writes do not record audit rows yet. That starts in slices 7.3 and 7.4, so a database with no test rows returns an empty list.
+
 ## Observability (Stage 7.1)
 
 Every response, including `401`, `403`, and `404`, carries `X-Request-Id`. A valid request header (`^[A-Za-z0-9._-]{1,128}$`) is echoed; anything else is replaced with a UUID. One JSON access line is written when the response finishes. It never includes headers, the body, or the query string.

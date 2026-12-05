@@ -23,6 +23,7 @@ export const PERMISSION_CODES = [
   'transfer:read',
   'transfer:write',
   'transfer:fulfil',
+  'audit:read',
 ] as const;
 
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
