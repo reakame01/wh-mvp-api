@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   CategoryInactiveError,
   CategoryNotFoundError,
@@ -18,6 +19,7 @@ describe('CreateProductUseCase', () => {
     update: jest.fn(),
     updateGuardingCategory: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new CreateProductUseCase(products);
 
   beforeEach(() => jest.clearAllMocks());
@@ -41,35 +43,44 @@ describe('CreateProductUseCase', () => {
       },
     });
 
-    await useCase.execute({
-      sku: ' sku-1 ',
-      barcode: '  ',
-      name: ' Widget ',
-      categoryId: 'c1',
-      unit: ' ea ',
-      reorderPoint: '0',
-    });
+    await useCase.execute(
+      {
+        sku: ' sku-1 ',
+        barcode: '  ',
+        name: ' Widget ',
+        categoryId: 'c1',
+        unit: ' ea ',
+        reorderPoint: '0',
+      },
+      actor,
+    );
 
-    expect(products.createUnderActiveCategory).toHaveBeenCalledWith({
-      sku: 'SKU-1',
-      barcode: null,
-      name: 'Widget',
-      categoryId: 'c1',
-      unit: 'EA',
-      reorderPoint: '0',
-      imageUrl: null,
-    });
+    expect(products.createUnderActiveCategory).toHaveBeenCalledWith(
+      {
+        sku: 'SKU-1',
+        barcode: null,
+        name: 'Widget',
+        categoryId: 'c1',
+        unit: 'EA',
+        reorderPoint: '0',
+        imageUrl: null,
+      },
+      actor,
+    );
   });
 
   it('rejects negative reorderPoint', async () => {
     await expect(
-      useCase.execute({
-        sku: 'S1',
-        name: 'X',
-        categoryId: 'c1',
-        unit: 'EA',
-        reorderPoint: '-1',
-      }),
+      useCase.execute(
+        {
+          sku: 'S1',
+          name: 'X',
+          categoryId: 'c1',
+          unit: 'EA',
+          reorderPoint: '-1',
+        },
+        actor,
+      ),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
   });
 
@@ -89,13 +100,16 @@ describe('CreateProductUseCase', () => {
     });
 
     await expect(
-      useCase.execute({
-        sku: 'SKU-1',
-        name: 'Y',
-        categoryId: 'c1',
-        unit: 'EA',
-        reorderPoint: 0,
-      }),
+      useCase.execute(
+        {
+          sku: 'SKU-1',
+          name: 'Y',
+          categoryId: 'c1',
+          unit: 'EA',
+          reorderPoint: 0,
+        },
+        actor,
+      ),
     ).rejects.toBeInstanceOf(ProductSkuTakenError);
   });
 
@@ -116,14 +130,17 @@ describe('CreateProductUseCase', () => {
     });
 
     await expect(
-      useCase.execute({
-        sku: 'SKU-2',
-        barcode: '111',
-        name: 'Y',
-        categoryId: 'c1',
-        unit: 'EA',
-        reorderPoint: '1',
-      }),
+      useCase.execute(
+        {
+          sku: 'SKU-2',
+          barcode: '111',
+          name: 'Y',
+          categoryId: 'c1',
+          unit: 'EA',
+          reorderPoint: '1',
+        },
+        actor,
+      ),
     ).rejects.toBeInstanceOf(ProductBarcodeTakenError);
   });
 
@@ -135,13 +152,16 @@ describe('CreateProductUseCase', () => {
     });
 
     await expect(
-      useCase.execute({
-        sku: 'SKU-3',
-        name: 'Y',
-        categoryId: 'missing',
-        unit: 'EA',
-        reorderPoint: '0',
-      }),
+      useCase.execute(
+        {
+          sku: 'SKU-3',
+          name: 'Y',
+          categoryId: 'missing',
+          unit: 'EA',
+          reorderPoint: '0',
+        },
+        actor,
+      ),
     ).rejects.toBeInstanceOf(CategoryNotFoundError);
   });
 
@@ -153,13 +173,16 @@ describe('CreateProductUseCase', () => {
     });
 
     await expect(
-      useCase.execute({
-        sku: 'SKU-4',
-        name: 'Y',
-        categoryId: 'c1',
-        unit: 'EA',
-        reorderPoint: '0',
-      }),
+      useCase.execute(
+        {
+          sku: 'SKU-4',
+          name: 'Y',
+          categoryId: 'c1',
+          unit: 'EA',
+          reorderPoint: '0',
+        },
+        actor,
+      ),
     ).rejects.toBeInstanceOf(CategoryInactiveError);
   });
 });

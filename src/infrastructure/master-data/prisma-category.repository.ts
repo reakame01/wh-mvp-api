@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { AuditActor } from '../../application/audit/audit-entry';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  definedAuditFields,
+  masterDataCreatedSnapshot,
+  masterDataPatchSnapshot,
+} from '../../application/audit/master-data-snapshots';
 import {
   CategoryCreateInput,
   CategoryListQuery,
@@ -7,6 +14,7 @@ import {
   CategoryUpdateInput,
   DeactivateCategoryResult,
 } from '../../application/master-data/ports/category.repository.port';
+import { writeAudit } from '../audit/write-audit';
 import { Category } from '../../domain/master-data/category';
 import { PrismaService } from '../prisma/prisma.service';
 import { CODE_SORT_FIELDS, parseSort } from './sort';
@@ -49,24 +57,61 @@ export class PrismaCategoryRepository implements CategoryRepositoryPort {
     return { items, total };
   }
 
-  create(input: CategoryCreateInput): Promise<Category> {
-    return this.prisma.category.create({
-      data: {
-        code: input.code,
-        name: input.name,
-        description: input.description ?? null,
-      },
+  create(input: CategoryCreateInput, actor: AuditActor): Promise<Category> {
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.category.create({
+        data: {
+          code: input.code,
+          name: input.name,
+          description: input.description ?? null,
+        },
+      });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['category.create'],
+        actor,
+        entityId: created.id,
+        ...masterDataCreatedSnapshot('CATEGORY', created),
+        metadata: null,
+      });
+      return created;
     });
   }
 
-  update(id: string, input: CategoryUpdateInput): Promise<Category> {
-    return this.prisma.category.update({
-      where: { id },
-      data: {
-        name: input.name,
-        description: input.description,
-        isActive: input.isActive,
-      },
+  async update(
+    id: string,
+    input: CategoryUpdateInput,
+    actor: AuditActor,
+  ): Promise<Category | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM categories WHERE id = ${id} FOR UPDATE
+      `;
+      const before = await tx.category.findUnique({ where: { id } });
+      if (!before) {
+        return null;
+      }
+      const updated = await tx.category.update({
+        where: { id },
+        data: {
+          name: input.name,
+          description: input.description,
+          isActive: input.isActive,
+        },
+      });
+      const snapshot = masterDataPatchSnapshot(
+        'CATEGORY',
+        before,
+        updated,
+        definedAuditFields(input),
+      );
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['category.update'],
+        actor,
+        entityId: updated.id,
+        ...snapshot,
+        metadata: null,
+      });
+      return updated;
     });
   }
 
@@ -78,7 +123,8 @@ export class PrismaCategoryRepository implements CategoryRepositoryPort {
 
   async deactivateIfNoActiveProducts(
     id: string,
-    fields?: { name?: string; description?: string | null },
+    fields: { name?: string; description?: string | null } | undefined,
+    actor: AuditActor,
   ): Promise<DeactivateCategoryResult> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
@@ -109,6 +155,17 @@ export class PrismaCategoryRepository implements CategoryRepositoryPort {
           name: fields?.name,
           description: fields?.description,
         },
+      });
+      const snapshot = masterDataPatchSnapshot('CATEGORY', category, updated, {
+        isActive: false,
+        ...definedAuditFields(fields ?? {}),
+      });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['category.update'],
+        actor,
+        entityId: updated.id,
+        ...snapshot,
+        metadata: null,
       });
       return { ok: true, category: updated };
     });

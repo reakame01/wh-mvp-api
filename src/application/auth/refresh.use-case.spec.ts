@@ -20,9 +20,11 @@ describe('RefreshUseCase', () => {
   };
   const refreshTokens: jest.Mocked<RefreshTokenRepositoryPort> = {
     create: jest.fn(),
+    createForLogin: jest.fn(),
     findByTokenHash: jest.fn(),
     revoke: jest.fn(),
     revokeAllForUser: jest.fn(),
+    revokeForLogout: jest.fn(),
   };
 
   const useCase = new RefreshUseCase(users, tokens, refreshTokens);

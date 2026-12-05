@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import { WarehouseCodeTakenError } from '../../domain/master-data/master-data.errors';
 import { requireTrimmedNonEmpty } from '../../domain/master-data/normalize';
 import {
@@ -19,17 +20,20 @@ export class CreateWarehouseUseCase {
     private readonly warehouses: WarehouseRepositoryPort,
   ) {}
 
-  async execute(input: CreateWarehouseInput) {
+  async execute(input: CreateWarehouseInput, actor: AuditActor) {
     const code = requireTrimmedNonEmpty(input.code, 'code').toUpperCase();
     const name = requireTrimmedNonEmpty(input.name, 'name');
     const existing = await this.warehouses.findByCode(code);
     if (existing) {
       throw new WarehouseCodeTakenError();
     }
-    return this.warehouses.create({
-      code,
-      name,
-      address: input.address?.trim() || null,
-    });
+    return this.warehouses.create(
+      {
+        code,
+        name,
+        address: input.address?.trim() || null,
+      },
+      actor,
+    );
   }
 }

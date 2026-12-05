@@ -1,5 +1,6 @@
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { CreateUserUseCase } from '../../application/auth/create-user.use-case';
+import { toAuditActor } from '../common/to-audit-actor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
@@ -16,7 +17,7 @@ export class UsersController {
   @RequirePermissions('users:write')
   create(@CurrentUser() actor: RequestUser, @Body() dto: CreateUserDto) {
     return this.createUserUseCase.execute({
-      actorRole: actor.role,
+      actor: toAuditActor(actor),
       email: dto.email,
       password: dto.password,
       fullName: dto.fullName,

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import {
   REFRESH_TOKEN_REPOSITORY,
   type RefreshTokenRepositoryPort,
@@ -6,7 +7,7 @@ import {
 import { TOKEN_SERVICE, type TokenPort } from './ports/token.port';
 
 export type LogoutInput = {
-  userId: string;
+  actor: AuditActor;
   refreshToken?: string;
 };
 
@@ -20,14 +21,18 @@ export class LogoutUseCase {
   ) {}
 
   async execute(input: LogoutInput): Promise<void> {
+    let tokenId: string | null = null;
     if (input.refreshToken) {
       const tokenHash = this.tokens.hashRefreshToken(input.refreshToken);
       const existing = await this.refreshTokens.findByTokenHash(tokenHash);
-      if (existing && existing.userId === input.userId && !existing.revokedAt) {
-        await this.refreshTokens.revoke(existing.id);
-        return;
+      if (
+        existing &&
+        existing.userId === input.actor.userId &&
+        !existing.revokedAt
+      ) {
+        tokenId = existing.id;
       }
     }
-    await this.refreshTokens.revokeAllForUser(input.userId);
+    await this.refreshTokens.revokeForLogout({ actor: input.actor, tokenId });
   }
 }

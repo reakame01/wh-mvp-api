@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { AuditActor } from '../../application/audit/audit-entry';
+import { AUDITED_WRITES } from '../../application/audit/audited-writes';
+import {
+  definedAuditFields,
+  masterDataCreatedSnapshot,
+  masterDataPatchSnapshot,
+} from '../../application/audit/master-data-snapshots';
 import {
   DeactivateWarehouseResult,
   WarehouseCreateInput,
@@ -7,6 +14,7 @@ import {
   WarehouseRepositoryPort,
   WarehouseUpdateInput,
 } from '../../application/master-data/ports/warehouse.repository.port';
+import { writeAudit } from '../audit/write-audit';
 import { Warehouse } from '../../domain/master-data/warehouse';
 import { PrismaService } from '../prisma/prisma.service';
 import { CODE_SORT_FIELDS, parseSort } from './sort';
@@ -49,24 +57,60 @@ export class PrismaWarehouseRepository implements WarehouseRepositoryPort {
     return { items, total };
   }
 
-  create(input: WarehouseCreateInput): Promise<Warehouse> {
-    return this.prisma.warehouse.create({
-      data: {
-        code: input.code,
-        name: input.name,
-        address: input.address ?? null,
-      },
+  create(input: WarehouseCreateInput, actor: AuditActor): Promise<Warehouse> {
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.warehouse.create({
+        data: {
+          code: input.code,
+          name: input.name,
+          address: input.address ?? null,
+        },
+      });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['warehouse.create'],
+        actor,
+        entityId: created.id,
+        ...masterDataCreatedSnapshot('WAREHOUSE', created),
+        metadata: null,
+      });
+      return created;
     });
   }
 
-  update(id: string, input: WarehouseUpdateInput): Promise<Warehouse> {
-    return this.prisma.warehouse.update({
-      where: { id },
-      data: {
-        name: input.name,
-        address: input.address,
-        isActive: input.isActive,
-      },
+  async update(
+    id: string,
+    input: WarehouseUpdateInput,
+    actor: AuditActor,
+  ): Promise<Warehouse | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM warehouses WHERE id = ${id} FOR UPDATE
+      `;
+      const before = await tx.warehouse.findUnique({ where: { id } });
+      if (!before) {
+        return null;
+      }
+      const updated = await tx.warehouse.update({
+        where: { id },
+        data: {
+          name: input.name,
+          address: input.address,
+          isActive: input.isActive,
+        },
+      });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['warehouse.update'],
+        actor,
+        entityId: updated.id,
+        ...masterDataPatchSnapshot(
+          'WAREHOUSE',
+          before,
+          updated,
+          definedAuditFields(input),
+        ),
+        metadata: null,
+      });
+      return updated;
     });
   }
 
@@ -78,7 +122,8 @@ export class PrismaWarehouseRepository implements WarehouseRepositoryPort {
 
   async deactivateIfNoActiveLocations(
     id: string,
-    fields?: { name?: string; address?: string | null },
+    fields: { name?: string; address?: string | null } | undefined,
+    actor: AuditActor,
   ): Promise<DeactivateWarehouseResult> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
@@ -110,6 +155,16 @@ export class PrismaWarehouseRepository implements WarehouseRepositoryPort {
           name: fields?.name,
           address: fields?.address,
         },
+      });
+      await writeAudit(tx, {
+        ...AUDITED_WRITES['warehouse.update'],
+        actor,
+        entityId: updated.id,
+        ...masterDataPatchSnapshot('WAREHOUSE', warehouse, updated, {
+          isActive: false,
+          ...definedAuditFields(fields ?? {}),
+        }),
+        metadata: null,
       });
       return { ok: true, warehouse: updated };
     });

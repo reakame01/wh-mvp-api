@@ -12,7 +12,10 @@ import { CreateCustomerUseCase } from '../../application/master-data/create-cust
 import { GetCustomerUseCase } from '../../application/master-data/get-customer.use-case';
 import { ListCustomersUseCase } from '../../application/master-data/list-customers.use-case';
 import { UpdateCustomerUseCase } from '../../application/master-data/update-customer.use-case';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { toAuditActor } from '../common/to-audit-actor';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { ListQueryDto } from '../common/dto/list-query.dto';
@@ -37,8 +40,8 @@ export class CustomersController {
 
   @Post()
   @RequirePermissions('customers:write')
-  create(@Body() dto: CreateCustomerDto) {
-    return this.createCustomer.execute(dto);
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreateCustomerDto) {
+    return this.createCustomer.execute(dto, toAuditActor(user));
   }
 
   @Get(':id')
@@ -49,7 +52,11 @@ export class CustomersController {
 
   @Patch(':id')
   @RequirePermissions('customers:write')
-  update(@Param('id') id: string, @Body() dto: UpdateCustomerDto) {
-    return this.updateCustomer.execute({ id, ...dto });
+  update(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: UpdateCustomerDto,
+  ) {
+    return this.updateCustomer.execute({ id, ...dto }, toAuditActor(user));
   }
 }

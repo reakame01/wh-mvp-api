@@ -1,3 +1,4 @@
+import type { AuditActor } from '../../audit/audit-entry';
 import { Warehouse } from '../../../domain/master-data/warehouse';
 
 export const WAREHOUSE_REPOSITORY = Symbol('WAREHOUSE_REPOSITORY');
@@ -32,8 +33,12 @@ export interface WarehouseRepositoryPort {
   list(
     query: WarehouseListQuery,
   ): Promise<{ items: Warehouse[]; total: number }>;
-  create(input: WarehouseCreateInput): Promise<Warehouse>;
-  update(id: string, input: WarehouseUpdateInput): Promise<Warehouse>;
+  create(input: WarehouseCreateInput, actor: AuditActor): Promise<Warehouse>;
+  update(
+    id: string,
+    input: WarehouseUpdateInput,
+    actor: AuditActor,
+  ): Promise<Warehouse | null>;
   countActiveLocations(warehouseId: string): Promise<number>;
   /**
    * Locks warehouse + all its locations (ordered), then sets isActive=false
@@ -41,6 +46,7 @@ export interface WarehouseRepositoryPort {
    */
   deactivateIfNoActiveLocations(
     id: string,
-    fields?: { name?: string; address?: string | null },
+    fields: { name?: string; address?: string | null } | undefined,
+    actor: AuditActor,
   ): Promise<DeactivateWarehouseResult>;
 }

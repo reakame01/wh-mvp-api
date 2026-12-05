@@ -12,7 +12,10 @@ import { CreateSupplierUseCase } from '../../application/master-data/create-supp
 import { GetSupplierUseCase } from '../../application/master-data/get-supplier.use-case';
 import { ListSuppliersUseCase } from '../../application/master-data/list-suppliers.use-case';
 import { UpdateSupplierUseCase } from '../../application/master-data/update-supplier.use-case';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { toAuditActor } from '../common/to-audit-actor';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { ListQueryDto } from '../common/dto/list-query.dto';
@@ -37,8 +40,8 @@ export class SuppliersController {
 
   @Post()
   @RequirePermissions('suppliers:write')
-  create(@Body() dto: CreateSupplierDto) {
-    return this.createSupplier.execute(dto);
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreateSupplierDto) {
+    return this.createSupplier.execute(dto, toAuditActor(user));
   }
 
   @Get(':id')
@@ -49,7 +52,11 @@ export class SuppliersController {
 
   @Patch(':id')
   @RequirePermissions('suppliers:write')
-  update(@Param('id') id: string, @Body() dto: UpdateSupplierDto) {
-    return this.updateSupplier.execute({ id, ...dto });
+  update(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: UpdateSupplierDto,
+  ) {
+    return this.updateSupplier.execute({ id, ...dto }, toAuditActor(user));
   }
 }

@@ -1,3 +1,4 @@
+import { Role } from '../../domain/auth/role';
 import {
   CategoryInactiveError,
   CategoryNotFoundError,
@@ -32,13 +33,14 @@ describe('UpdateProductUseCase', () => {
     update: jest.fn(),
     updateGuardingCategory: jest.fn(),
   };
+  const actor = { userId: 'user-1', role: Role.Manager };
   const useCase = new UpdateProductUseCase(products);
 
   beforeEach(() => jest.clearAllMocks());
 
   it('rejects invalid reorderPoint', async () => {
     await expect(
-      useCase.execute({ id: 'p1', reorderPoint: 'abc' }),
+      useCase.execute({ id: 'p1', reorderPoint: 'abc' }, actor),
     ).rejects.toBeInstanceOf(InvalidMasterDataInputError);
   });
 
@@ -46,7 +48,7 @@ describe('UpdateProductUseCase', () => {
     products.findByBarcode.mockResolvedValue({ ...sample, id: 'other' });
 
     await expect(
-      useCase.execute({ id: 'p1', barcode: '999' }),
+      useCase.execute({ id: 'p1', barcode: '999' }, actor),
     ).rejects.toBeInstanceOf(ProductBarcodeTakenError);
   });
 
@@ -57,7 +59,7 @@ describe('UpdateProductUseCase', () => {
     });
 
     await expect(
-      useCase.execute({ id: 'p1', isActive: true }),
+      useCase.execute({ id: 'p1', isActive: true }, actor),
     ).rejects.toBeInstanceOf(CategoryInactiveError);
   });
 
@@ -67,7 +69,7 @@ describe('UpdateProductUseCase', () => {
       reason: 'not_found',
     });
     await expect(
-      useCase.execute({ id: 'p1', categoryId: 'c2' }),
+      useCase.execute({ id: 'p1', categoryId: 'c2' }, actor),
     ).rejects.toBeInstanceOf(ProductNotFoundError);
 
     products.updateGuardingCategory.mockResolvedValueOnce({
@@ -75,17 +77,18 @@ describe('UpdateProductUseCase', () => {
       reason: 'category_not_found',
     });
     await expect(
-      useCase.execute({ id: 'p1', categoryId: 'missing' }),
+      useCase.execute({ id: 'p1', categoryId: 'missing' }, actor),
     ).rejects.toBeInstanceOf(CategoryNotFoundError);
   });
 
   it('updates without category guard when only renaming', async () => {
     products.findById.mockResolvedValue(sample);
     products.update.mockResolvedValue({ ...sample, name: 'New' });
-    await useCase.execute({ id: 'p1', name: ' New ', barcode: '' });
+    await useCase.execute({ id: 'p1', name: ' New ', barcode: '' }, actor);
     expect(products.update).toHaveBeenCalledWith(
       'p1',
       expect.objectContaining({ name: 'New', barcode: null }),
+      actor,
     );
   });
 
@@ -93,7 +96,16 @@ describe('UpdateProductUseCase', () => {
     products.findById.mockResolvedValue(null);
 
     await expect(
-      useCase.execute({ id: 'missing', isActive: false }),
+      useCase.execute({ id: 'missing', isActive: false }, actor),
+    ).rejects.toBeInstanceOf(ProductNotFoundError);
+  });
+
+  it('throws not found when the row disappears under the lock', async () => {
+    products.findById.mockResolvedValue(sample);
+    products.update.mockResolvedValue(null);
+
+    await expect(
+      useCase.execute({ id: 'p1', name: 'New' }, actor),
     ).rejects.toBeInstanceOf(ProductNotFoundError);
   });
 });

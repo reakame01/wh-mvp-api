@@ -12,7 +12,10 @@ import { CreateProductUseCase } from '../../application/master-data/create-produ
 import { GetProductUseCase } from '../../application/master-data/get-product.use-case';
 import { ListProductsUseCase } from '../../application/master-data/list-products.use-case';
 import { UpdateProductUseCase } from '../../application/master-data/update-product.use-case';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { RequestUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { toAuditActor } from '../common/to-audit-actor';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -37,8 +40,8 @@ export class ProductsController {
 
   @Post()
   @RequirePermissions('products:write')
-  create(@Body() dto: CreateProductDto) {
-    return this.createProduct.execute(dto);
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreateProductDto) {
+    return this.createProduct.execute(dto, toAuditActor(user));
   }
 
   @Get(':id')
@@ -49,7 +52,11 @@ export class ProductsController {
 
   @Patch(':id')
   @RequirePermissions('products:write')
-  update(@Param('id') id: string, @Body() dto: UpdateProductDto) {
-    return this.updateProduct.execute({ id, ...dto });
+  update(
+    @Param('id') id: string,
+    @CurrentUser() user: RequestUser,
+    @Body() dto: UpdateProductDto,
+  ) {
+    return this.updateProduct.execute({ id, ...dto }, toAuditActor(user));
   }
 }

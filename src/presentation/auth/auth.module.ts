@@ -6,6 +6,7 @@ import { CreateUserUseCase } from '../../application/auth/create-user.use-case';
 import { GetMeUseCase } from '../../application/auth/get-me.use-case';
 import { LoginUseCase } from '../../application/auth/login.use-case';
 import { LogoutUseCase } from '../../application/auth/logout.use-case';
+import { LOGIN_AUDIT } from '../../application/auth/ports/login-audit.port';
 import { PASSWORD_HASHER } from '../../application/auth/ports/password-hasher.port';
 import { PERMISSION_REPOSITORY } from '../../application/auth/ports/permission.repository.port';
 import { REFRESH_TOKEN_REPOSITORY } from '../../application/auth/ports/refresh-token.repository.port';
@@ -15,6 +16,7 @@ import { RefreshUseCase } from '../../application/auth/refresh.use-case';
 import { RolePermissionCatalog } from '../../application/auth/role-permission.catalog';
 import { BcryptPasswordHasher } from '../../infrastructure/auth/bcrypt-password.hasher';
 import { JwtTokenService } from '../../infrastructure/auth/jwt-token.service';
+import { PrismaLoginAuditRepository } from '../../infrastructure/auth/prisma-login-audit.repository';
 import { PrismaPermissionRepository } from '../../infrastructure/auth/prisma-permission.repository';
 import { PrismaRefreshTokenRepository } from '../../infrastructure/auth/prisma-refresh-token.repository';
 import { PrismaUserRepository } from '../../infrastructure/auth/prisma-user.repository';
@@ -55,6 +57,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
       provide: REFRESH_TOKEN_REPOSITORY,
       useClass: PrismaRefreshTokenRepository,
     },
+    { provide: LOGIN_AUDIT, useClass: PrismaLoginAuditRepository },
     {
       provide: PERMISSION_REPOSITORY,
       useClass: PrismaPermissionRepository,

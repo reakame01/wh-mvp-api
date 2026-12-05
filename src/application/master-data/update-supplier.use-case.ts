@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { AuditActor } from '../audit/audit-entry';
 import { SupplierNotFoundError } from '../../domain/master-data/master-data.errors';
 import {
   normalizeOptionalString,
@@ -25,7 +26,7 @@ export class UpdateSupplierUseCase {
     private readonly suppliers: SupplierRepositoryPort,
   ) {}
 
-  async execute(input: UpdateSupplierInput) {
+  async execute(input: UpdateSupplierInput, actor: AuditActor) {
     const existing = await this.suppliers.findById(input.id);
     if (!existing) {
       throw new SupplierNotFoundError();
@@ -36,13 +37,21 @@ export class UpdateSupplierUseCase {
         ? requireTrimmedNonEmpty(input.name, 'name')
         : undefined;
 
-    return this.suppliers.update(input.id, {
-      name,
-      email: fieldOrUndefined(input.email),
-      phone: fieldOrUndefined(input.phone),
-      address: fieldOrUndefined(input.address),
-      isActive: input.isActive,
-    });
+    const updated = await this.suppliers.update(
+      input.id,
+      {
+        name,
+        email: fieldOrUndefined(input.email),
+        phone: fieldOrUndefined(input.phone),
+        address: fieldOrUndefined(input.address),
+        isActive: input.isActive,
+      },
+      actor,
+    );
+    if (!updated) {
+      throw new SupplierNotFoundError();
+    }
+    return updated;
   }
 }
 
