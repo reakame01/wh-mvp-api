@@ -2,10 +2,13 @@ import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Role as DbRole } from '@prisma/client';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { RolePermissionCatalog } from './../src/application/auth/role-permission.catalog';
 import { AppModule } from './../src/app.module';
 import { Role } from './../src/domain/auth/role';
+import { PrismaService } from './../src/infrastructure/prisma/prisma.service';
 import { AuthExceptionFilter } from './../src/presentation/common/filters/auth-exception.filter';
 
 const UUID_V4 =
@@ -29,6 +32,32 @@ type AccessLogEntry = {
   userId: string | null;
 };
 
+async function grantViewerStockRead(app: INestApplication<App>): Promise<void> {
+  const prisma = app.get(PrismaService);
+  const permission = await prisma.permission.upsert({
+    where: { code: 'stock:read' },
+    update: {},
+    create: {
+      code: 'stock:read',
+      description: 'Read stock balances and movements',
+    },
+  });
+  await prisma.rolePermission.upsert({
+    where: {
+      role_permissionId: {
+        role: DbRole.Viewer,
+        permissionId: permission.id,
+      },
+    },
+    update: {},
+    create: {
+      role: DbRole.Viewer,
+      permissionId: permission.id,
+    },
+  });
+  await app.get(RolePermissionCatalog).reload();
+}
+
 describe('Request id (e2e)', () => {
   let app: INestApplication<App>;
   let viewerToken = '';
@@ -50,6 +79,9 @@ describe('Request id (e2e)', () => {
     );
     app.useGlobalFilters(new AuthExceptionFilter());
     await app.init();
+    // CI applies migrations and does not seed, so the catalog is empty and
+    // every guarded route returns 403. Grant only what this suite reads.
+    await grantViewerStockRead(app);
 
     const secret = app
       .get(ConfigService)
