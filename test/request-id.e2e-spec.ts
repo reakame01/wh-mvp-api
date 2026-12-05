@@ -10,6 +10,7 @@ import { AppModule } from './../src/app.module';
 import { Role } from './../src/domain/auth/role';
 import { PrismaService } from './../src/infrastructure/prisma/prisma.service';
 import { AuthExceptionFilter } from './../src/presentation/common/filters/auth-exception.filter';
+import { ensureRolePermission } from './ensure-role-permission';
 
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -34,27 +35,12 @@ type AccessLogEntry = {
 
 async function grantViewerStockRead(app: INestApplication<App>): Promise<void> {
   const prisma = app.get(PrismaService);
-  const permission = await prisma.permission.upsert({
-    where: { code: 'stock:read' },
-    update: {},
-    create: {
-      code: 'stock:read',
-      description: 'Read stock balances and movements',
-    },
-  });
-  await prisma.rolePermission.upsert({
-    where: {
-      role_permissionId: {
-        role: DbRole.Viewer,
-        permissionId: permission.id,
-      },
-    },
-    update: {},
-    create: {
-      role: DbRole.Viewer,
-      permissionId: permission.id,
-    },
-  });
+  await ensureRolePermission(
+    prisma,
+    DbRole.Viewer,
+    'stock:read',
+    'Read stock balances and movements',
+  );
   await app.get(RolePermissionCatalog).reload();
 }
 

@@ -11,6 +11,7 @@ import { Role } from './../src/domain/auth/role';
 import { PrismaService } from './../src/infrastructure/prisma/prisma.service';
 import { AuditExceptionFilter } from './../src/presentation/common/filters/audit-exception.filter';
 import { AuthExceptionFilter } from './../src/presentation/common/filters/auth-exception.filter';
+import { ensureRolePermission } from './ensure-role-permission';
 
 /**
  * CI migrates without seeding, so this suite grants the permissions it calls.
@@ -22,21 +23,7 @@ async function grantManagerWriteAndRead(
 ): Promise<void> {
   const prisma = app.get(PrismaService);
   for (const code of ['inbound:write', 'audit:read']) {
-    const permission = await prisma.permission.upsert({
-      where: { code },
-      update: {},
-      create: { code, description: code },
-    });
-    await prisma.rolePermission.upsert({
-      where: {
-        role_permissionId: {
-          role: DbRole.Manager,
-          permissionId: permission.id,
-        },
-      },
-      update: {},
-      create: { role: DbRole.Manager, permissionId: permission.id },
-    });
+    await ensureRolePermission(prisma, DbRole.Manager, code);
   }
   await app.get(RolePermissionCatalog).reload();
 }

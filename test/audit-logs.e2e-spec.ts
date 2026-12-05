@@ -11,28 +11,20 @@ import { Role } from './../src/domain/auth/role';
 import { PrismaService } from './../src/infrastructure/prisma/prisma.service';
 import { AuditExceptionFilter } from './../src/presentation/common/filters/audit-exception.filter';
 import { AuthExceptionFilter } from './../src/presentation/common/filters/auth-exception.filter';
+import { ensureRolePermission } from './ensure-role-permission';
 
 /**
  * CI migrates without seeding, so this suite grants audit:read itself.
  */
 async function grantAuditRead(app: INestApplication<App>): Promise<void> {
   const prisma = app.get(PrismaService);
-  const permission = await prisma.permission.upsert({
-    where: { code: 'audit:read' },
-    update: {},
-    create: {
-      code: 'audit:read',
-      description: 'Read the audit log',
-    },
-  });
   for (const role of [DbRole.Manager, DbRole.Admin]) {
-    await prisma.rolePermission.upsert({
-      where: {
-        role_permissionId: { role, permissionId: permission.id },
-      },
-      update: {},
-      create: { role, permissionId: permission.id },
-    });
+    await ensureRolePermission(
+      prisma,
+      role,
+      'audit:read',
+      'Read the audit log',
+    );
   }
   await app.get(RolePermissionCatalog).reload();
 }
