@@ -14,6 +14,7 @@ import { GetStockBalanceUseCase } from '../../application/stock/get-stock-balanc
 import { ListStockBalancesUseCase } from '../../application/stock/list-stock-balances.use-case';
 import { ListStockMovementsUseCase } from '../../application/stock/list-stock-movements.use-case';
 import { RecordAdjustmentUseCase } from '../../application/stock/record-adjustment.use-case';
+import { ReverseAdjustmentUseCase } from '../../application/stock/reverse-adjustment.use-case';
 import { toAuditActor } from '../common/to-audit-actor';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { RequestUser } from '../auth/decorators/current-user.decorator';
@@ -21,6 +22,7 @@ import { RequirePermissions } from '../auth/decorators/require-permissions.decor
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { CreateAdjustmentDto } from './dto/create-adjustment.dto';
+import { ReverseAdjustmentDto } from './dto/reverse-adjustment.dto';
 import { ListStockBalancesQueryDto } from './dto/list-stock-balances-query.dto';
 import { ListStockMovementsQueryDto } from './dto/list-stock-movements-query.dto';
 
@@ -29,6 +31,7 @@ import { ListStockMovementsQueryDto } from './dto/list-stock-movements-query.dto
 export class StockController {
   constructor(
     private readonly recordAdjustment: RecordAdjustmentUseCase,
+    private readonly reverseAdjustment: ReverseAdjustmentUseCase,
     private readonly listStockBalances: ListStockBalancesUseCase,
     private readonly getStockBalance: GetStockBalanceUseCase,
     private readonly listStockMovements: ListStockMovementsUseCase,
@@ -75,5 +78,19 @@ export class StockController {
     });
     res.status(result.replayed ? 200 : 201);
     return result.movement;
+  }
+
+  @Post('adjustments/:movementId/reversal')
+  @RequirePermissions('stock:write')
+  reverse(
+    @Param('movementId') movementId: string,
+    @Body() dto: ReverseAdjustmentDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.reverseAdjustment.execute({
+      movementId,
+      note: dto.note,
+      actor: toAuditActor(user),
+    });
   }
 }

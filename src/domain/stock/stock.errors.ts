@@ -58,3 +58,27 @@ export class LocationInactiveForStockError extends StockError {
     super('LOCATION_INACTIVE', 'Cannot adjust stock for an inactive location');
   }
 }
+
+export class StockMovementNotFoundError extends StockError {
+  constructor() {
+    super('STOCK_MOVEMENT_NOT_FOUND', 'Stock movement not found');
+  }
+}
+
+export class StockAdjustmentNotReversibleError extends StockError {
+  constructor() {
+    super(
+      'STOCK_ADJUSTMENT_NOT_REVERSIBLE',
+      'Only a plain adjustment can be reversed',
+    );
+  }
+}
+
+export class StockAdjustmentAlreadyReversedError extends StockError {
+  constructor() {
+    super(
+      'STOCK_ADJUSTMENT_ALREADY_REVERSED',
+      'This adjustment has already been reversed',
+    );
+  }
+}

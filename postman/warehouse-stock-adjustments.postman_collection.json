@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
     "name": "Warehouse MVP — Stock Adjustments",
-    "description": "Slice 3.2 + 8.2 smoke: login → ensure product/location → adjust stock → idempotent replay → insufficient reject → count, no-variance, body mismatch, input limits → audit trails.",
+    "description": "Slice 3.2 + 8.2 + 8.3 smoke: login → ensure product/location → adjust stock → idempotent replay → insufficient reject → count, no-variance, body mismatch, input limits → reverse an adjustment once → audit trails.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [{ "key": "baseUrl", "value": "http://localhost:3000" }],
@@ -640,6 +640,293 @@
           }
         ],
         "url": "{{baseUrl}}/audit-logs?entityId={{countMovementId}}&sort=occurredAt:asc&pageSize=20"
+      }
+    },
+    {
+      "name": "17 Adjust +4 FOUND for reversal",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('reversalKey', `rev-src-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.environment.set('reversalTargetId', body.id);",
+              "pm.test('delta +4', () => pm.expect(body.quantityDelta).to.eql('4.0000'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{reversalKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locationId\": \"{{locationId}}\",\n  \"quantityDelta\": \"4\",\n  \"reasonCode\": \"FOUND\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments"
+      }
+    },
+    {
+      "name": "18 Reverse it",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.environment.set('reversalMovementId', body.id);",
+              "pm.test('delta -4', () => pm.expect(body.quantityDelta).to.eql('-4.0000'));",
+              "pm.test('links the original', () => pm.expect(body.reversesMovementId).to.eql(pm.environment.get('reversalTargetId')));",
+              "pm.test('derived key ignores the header', () => pm.expect(body.idempotencyKey).to.eql('reversal:' + pm.environment.get('reversalTargetId')));",
+              "pm.test('note is trimmed', () => pm.expect(body.note).to.eql('Wrong bin'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "should-be-ignored" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"note\": \"  Wrong bin  \"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments/{{reversalTargetId}}/reversal"
+      }
+    },
+    {
+      "name": "19 Reverse again",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 409', () => pm.response.to.have.status(409));",
+              "pm.test('STOCK_ADJUSTMENT_ALREADY_REVERSED', () => pm.expect(pm.response.json().code).to.eql('STOCK_ADJUSTMENT_ALREADY_REVERSED'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"note\": \"Again\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments/{{reversalTargetId}}/reversal"
+      }
+    },
+    {
+      "name": "20 Reverse the reversal",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 409', () => pm.response.to.have.status(409));",
+              "pm.test('STOCK_ADJUSTMENT_NOT_REVERSIBLE', () => pm.expect(pm.response.json().code).to.eql('STOCK_ADJUSTMENT_NOT_REVERSIBLE'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"note\": \"Undo the undo\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments/{{reversalMovementId}}/reversal"
+      }
+    },
+    {
+      "name": "21 Reverse unknown id",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 404', () => pm.response.to.have.status(404));",
+              "pm.test('STOCK_MOVEMENT_NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('STOCK_MOVEMENT_NOT_FOUND'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"note\": \"Missing\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments/does-not-exist/reversal"
+      }
+    },
+    {
+      "name": "22 Reverse without note",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));",
+              "pm.test('STOCK_INVALID_INPUT', () => pm.expect(pm.response.json().code).to.eql('STOCK_INVALID_INPUT'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments/{{reversalTargetId}}/reversal"
+      }
+    },
+    {
+      "name": "Create viewer",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('viewerEmail', `rev-viewer-${Date.now()}@warehouse.local`);",
+              "pm.environment.set('viewerPassword', 'Viewer123!');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('created', () => pm.expect(pm.response.code).to.eql(201));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{viewerEmail}}\",\n  \"password\": \"{{viewerPassword}}\",\n  \"fullName\": \"Reversal Viewer\",\n  \"role\": \"Viewer\"\n}"
+        },
+        "url": "{{baseUrl}}/users"
+      }
+    },
+    {
+      "name": "Login as Viewer",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.environment.set('viewerAccessToken', pm.response.json().accessToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{viewerEmail}}\",\n  \"password\": \"{{viewerPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "23 Viewer reverse",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{viewerAccessToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"note\": \"Viewer cannot\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments/{{reversalTargetId}}/reversal"
+      }
+    },
+    {
+      "name": "Audit trail of reversal",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('one entry', () => pm.expect(body.meta.total).to.eql(1));",
+              "pm.test('STOCK_ADJUSTMENT_REVERSED', () => pm.expect(body.data[0].action).to.eql('STOCK_ADJUSTMENT_REVERSED'));",
+              "pm.test('links the original', () => pm.expect(body.data[0].after.reversesMovementId).to.eql(pm.environment.get('reversalTargetId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/audit-logs?entityId={{reversalMovementId}}&sort=occurredAt:asc&pageSize=20"
       }
     }
   ]

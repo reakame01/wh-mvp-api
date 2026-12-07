@@ -75,6 +75,40 @@ describe('document audit snapshots', () => {
     expectNoSecrets(snapshot);
   });
 
+  it('records the reversed movement on a reversal and omits it otherwise', () => {
+    const snapshot = adjustmentSnapshot({
+      productId: 'p1',
+      locationId: 'l1',
+      type: 'ADJUSTMENT',
+      quantityDelta: '-5.0000',
+      reasonCode: 'FOUND',
+      note: 'Wrong bin',
+      reversesMovementId: 'm-original',
+    });
+    expect(snapshot.before).toBeNull();
+    expect(snapshot.after).toEqual({
+      productId: 'p1',
+      locationId: 'l1',
+      type: 'ADJUSTMENT',
+      quantityDelta: '-5.0000',
+      reasonCode: 'FOUND',
+      note: 'Wrong bin',
+      reversesMovementId: 'm-original',
+    });
+    expectNoSecrets(snapshot);
+
+    const plain = adjustmentSnapshot({
+      productId: 'p1',
+      locationId: 'l1',
+      type: 'ADJUSTMENT',
+      quantityDelta: '1.0000',
+      reasonCode: 'FOUND',
+      note: null,
+      reversesMovementId: null,
+    });
+    expect(plain.after).not.toHaveProperty('reversesMovementId');
+  });
+
   it('records a created purchase order as header fields plus a line count', () => {
     const snapshot = purchaseOrderCreatedSnapshot({
       number: 'PO-000001',
