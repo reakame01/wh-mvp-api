@@ -4,24 +4,33 @@ import {
   ProductNotFoundError,
 } from '../../domain/master-data/master-data.errors';
 import { normalizeAdjustmentReason } from '../../domain/stock/adjustment-reason';
-import { requireNonZeroDecimalString } from '../../domain/stock/quantity';
+import { matchesStoredAdjustment } from '../../domain/stock/adjustment-replay';
+import { assertClientIdempotencyKey } from '../../domain/stock/idempotency-key';
+import {
+  requireNonNegativeDecimalString,
+  requireNonZeroDecimalString,
+} from '../../domain/stock/quantity';
 import type { StockMovement } from '../../domain/stock/stock-movement';
 import {
   InvalidStockInputError,
   LocationInactiveForStockError,
   ProductInactiveForStockError,
+  StockIdempotencyMismatchError,
   StockInsufficientError,
+  StockNoVarianceError,
 } from '../../domain/stock/stock.errors';
 import type { AuditActor } from '../audit/audit-entry';
 import {
   STOCK_LEDGER_REPOSITORY,
+  type RecordAdjustmentPersistInput,
   type StockLedgerRepositoryPort,
 } from './ports/stock-ledger.repository.port';
 
 export type RecordAdjustmentInput = {
   productId: string;
   locationId: string;
-  quantityDelta: string;
+  quantityDelta?: string;
+  countedQuantity?: string;
   reasonCode: string;
   note?: string | null;
   actor: AuditActor;
@@ -33,8 +42,6 @@ export type RecordAdjustmentOutput = {
   movement: StockMovement;
 };
 
-const IDEMPOTENCY_KEY_MAX = 128;
-
 @Injectable()
 export class RecordAdjustmentUseCase {
   constructor(
@@ -45,8 +52,8 @@ export class RecordAdjustmentUseCase {
   async execute(input: RecordAdjustmentInput): Promise<RecordAdjustmentOutput> {
     const productId = requireId(input.productId, 'productId');
     const locationId = requireId(input.locationId, 'locationId');
-    const idempotencyKey = requireIdempotencyKey(input.idempotencyKey);
-    const quantityDelta = requireNonZeroDecimalString(input.quantityDelta);
+    const idempotencyKey = assertClientIdempotencyKey(input.idempotencyKey);
+    const mode = resolveMode(input);
     const { reasonCode, note } = normalizeAdjustmentReason(
       input.reasonCode,
       input.note,
@@ -57,18 +64,30 @@ export class RecordAdjustmentUseCase {
       idempotencyKey,
     );
     if (existing) {
+      assertReplayMatches(existing, {
+        productId,
+        locationId,
+        quantityDelta: mode.quantityDelta,
+        countedQuantity: mode.countedQuantity,
+        reasonCode,
+        note,
+      });
       return { replayed: true, movement: existing };
     }
 
-    const result = await this.ledger.persistAdjustment({
+    const persistInput: RecordAdjustmentPersistInput = {
       productId,
       locationId,
-      quantityDelta,
       reasonCode,
       note,
       actor: input.actor,
       idempotencyKey,
-    });
+      ...(mode.quantityDelta !== null
+        ? { quantityDelta: mode.quantityDelta }
+        : { countedQuantity: mode.countedQuantity! }),
+    };
+
+    const result = await this.ledger.persistAdjustment(persistInput);
 
     if (!result.ok) {
       switch (result.reason) {
@@ -82,6 +101,8 @@ export class RecordAdjustmentUseCase {
           throw new LocationInactiveForStockError();
         case 'insufficient':
           throw new StockInsufficientError();
+        case 'no_variance':
+          throw new StockNoVarianceError();
         default: {
           const _exhaustive: never = result.reason;
           void _exhaustive;
@@ -90,7 +111,62 @@ export class RecordAdjustmentUseCase {
       }
     }
 
+    if (result.replayed) {
+      assertReplayMatches(result.movement, {
+        productId,
+        locationId,
+        quantityDelta: mode.quantityDelta,
+        countedQuantity: mode.countedQuantity,
+        reasonCode,
+        note,
+      });
+    }
+
     return { replayed: result.replayed, movement: result.movement };
+  }
+}
+
+function resolveMode(input: RecordAdjustmentInput): {
+  quantityDelta: string | null;
+  countedQuantity: string | null;
+} {
+  const hasDelta =
+    input.quantityDelta !== undefined && input.quantityDelta !== null;
+  const hasCount =
+    input.countedQuantity !== undefined && input.countedQuantity !== null;
+
+  if (hasDelta === hasCount) {
+    throw new InvalidStockInputError(
+      'Provide exactly one of quantityDelta or countedQuantity',
+    );
+  }
+
+  if (hasDelta) {
+    return {
+      quantityDelta: requireNonZeroDecimalString(input.quantityDelta!),
+      countedQuantity: null,
+    };
+  }
+
+  return {
+    quantityDelta: null,
+    countedQuantity: requireNonNegativeDecimalString(input.countedQuantity!),
+  };
+}
+
+function assertReplayMatches(
+  stored: StockMovement,
+  request: {
+    productId: string;
+    locationId: string;
+    quantityDelta: string | null;
+    countedQuantity: string | null;
+    reasonCode: string;
+    note: string | null;
+  },
+): void {
+  if (!matchesStoredAdjustment(stored, request)) {
+    throw new StockIdempotencyMismatchError();
   }
 }
 
@@ -98,19 +174,6 @@ function requireId(value: string, field: string): string {
   const trimmed = value.trim();
   if (!trimmed) {
     throw new InvalidStockInputError(`${field} must not be blank`);
-  }
-  return trimmed;
-}
-
-function requireIdempotencyKey(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    throw new InvalidStockInputError('Idempotency-Key must not be blank');
-  }
-  if (trimmed.length > IDEMPOTENCY_KEY_MAX) {
-    throw new InvalidStockInputError(
-      `Idempotency-Key must be at most ${IDEMPOTENCY_KEY_MAX} characters`,
-    );
   }
   return trimmed;
 }

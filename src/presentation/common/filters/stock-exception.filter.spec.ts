@@ -1,7 +1,9 @@
 import { ArgumentsHost, HttpStatus } from '@nestjs/common';
 import {
   InvalidStockInputError,
+  StockIdempotencyMismatchError,
   StockInsufficientError,
+  StockNoVarianceError,
 } from '../../../domain/stock/stock.errors';
 import { StockExceptionFilter } from './stock-exception.filter';
 
@@ -29,5 +31,15 @@ describe('StockExceptionFilter', () => {
 
     filter.catch(new StockInsufficientError(), host);
     expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+  });
+
+  it.each([
+    ['STOCK_NO_VARIANCE', new StockNoVarianceError()],
+    ['STOCK_IDEMPOTENCY_MISMATCH', new StockIdempotencyMismatchError()],
+  ])('maps %s to 409', (code, error) => {
+    const { host, status, json } = hostWithResponse();
+    filter.catch(error, host);
+    expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code }));
   });
 });

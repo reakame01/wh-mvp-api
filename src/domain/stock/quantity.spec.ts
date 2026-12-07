@@ -1,6 +1,7 @@
 import {
   formatScaledToDecimalString,
   parseDecimalStringToScaled,
+  requireNonNegativeDecimalString,
   requireNonZeroDecimalString,
 } from './quantity';
 import { availableQuantity } from './stock-balance';
@@ -37,5 +38,28 @@ describe('quantity helpers', () => {
   it('computes available = onHand - reserved', () => {
     expect(availableQuantity('10.0000', '2.5000')).toBe('7.5000');
     expect(availableQuantity('1.0000', '0.0000')).toBe('1.0000');
+  });
+
+  it('normalizes a non-negative count including zero', () => {
+    expect(requireNonNegativeDecimalString('0')).toBe('0.0000');
+    expect(requireNonNegativeDecimalString('7.5')).toBe('7.5000');
+  });
+
+  it('rejects a malformed or blank count', () => {
+    expect(() => requireNonNegativeDecimalString('abc')).toThrow(
+      InvalidStockInputError,
+    );
+    expect(() => requireNonNegativeDecimalString('  ')).toThrow(
+      InvalidStockInputError,
+    );
+  });
+
+  it('rejects a negative or over-precise count', () => {
+    expect(() => requireNonNegativeDecimalString('-0.0001')).toThrow(
+      InvalidStockInputError,
+    );
+    expect(() => requireNonNegativeDecimalString('1.00001')).toThrow(
+      InvalidStockInputError,
+    );
   });
 });

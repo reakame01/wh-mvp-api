@@ -34,4 +34,15 @@ describe('normalizeAdjustmentReason', () => {
       InvalidStockInputError,
     );
   });
+
+  it('accepts a note of 500 characters and rejects 501', () => {
+    const note500 = 'x'.repeat(500);
+    expect(normalizeAdjustmentReason('OTHER', note500)).toEqual({
+      reasonCode: 'OTHER',
+      note: note500,
+    });
+    expect(() => normalizeAdjustmentReason('DAMAGED', 'y'.repeat(501))).toThrow(
+      InvalidStockInputError,
+    );
+  });
 });

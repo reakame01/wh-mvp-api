@@ -7,7 +7,9 @@ import {
   InvalidStockInputError,
   LocationInactiveForStockError,
   ProductInactiveForStockError,
+  StockIdempotencyMismatchError,
   StockInsufficientError,
+  StockNoVarianceError,
 } from '../../domain/stock/stock.errors';
 import { StockLedgerRepositoryPort } from './ports/stock-ledger.repository.port';
 import { RecordAdjustmentUseCase } from './record-adjustment.use-case';
@@ -47,6 +49,7 @@ describe('RecordAdjustmentUseCase', () => {
       locationId: 'l1',
       quantityDelta: '5',
       reasonCode: 'MISCOUNT',
+      note: 'aisle',
       actor,
       idempotencyKey: ' key-1 ',
     });
@@ -168,3 +171,143 @@ function baseInput() {
     idempotencyKey: 'k',
   };
 }
+
+describe('RecordAdjustmentUseCase Stage 8 count and idempotency', () => {
+  const ledger: jest.Mocked<StockLedgerRepositoryPort> = {
+    findMovementByIdempotency: jest.fn(),
+    persistAdjustment: jest.fn(),
+    findBalance: jest.fn(),
+    listBalances: jest.fn(),
+    listMovements: jest.fn(),
+  };
+  const useCase = new RecordAdjustmentUseCase(ledger);
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('rejects both or neither quantity fields', async () => {
+    await expect(
+      useCase.execute({
+        productId: 'p1',
+        locationId: 'l1',
+        quantityDelta: '1',
+        countedQuantity: '1',
+        reasonCode: 'MISCOUNT',
+        actor,
+        idempotencyKey: 'k',
+      }),
+    ).rejects.toBeInstanceOf(InvalidStockInputError);
+
+    await expect(
+      useCase.execute({
+        productId: 'p1',
+        locationId: 'l1',
+        reasonCode: 'MISCOUNT',
+        actor,
+        idempotencyKey: 'k',
+      }),
+    ).rejects.toBeInstanceOf(InvalidStockInputError);
+  });
+
+  it('persists a count adjustment without quantityDelta', async () => {
+    ledger.findMovementByIdempotency.mockResolvedValue(null);
+    ledger.persistAdjustment.mockResolvedValue({
+      ok: true,
+      replayed: false,
+      movement: {
+        ...movement,
+        quantityDelta: '2.0000',
+        countedQuantity: '12.0000',
+      },
+    });
+
+    await useCase.execute({
+      productId: 'p1',
+      locationId: 'l1',
+      countedQuantity: '12',
+      reasonCode: 'MISCOUNT',
+      actor,
+      idempotencyKey: 'count-1',
+    });
+
+    expect(ledger.persistAdjustment).toHaveBeenCalledWith({
+      productId: 'p1',
+      locationId: 'l1',
+      countedQuantity: '12.0000',
+      reasonCode: 'MISCOUNT',
+      note: null,
+      actor,
+      idempotencyKey: 'count-1',
+    });
+  });
+
+  it('rejects a reserved idempotency key prefix without looking up', async () => {
+    await expect(
+      useCase.execute({
+        productId: 'p1',
+        locationId: 'l1',
+        quantityDelta: '1',
+        reasonCode: 'FOUND',
+        actor,
+        idempotencyKey: 'grn:abc',
+      }),
+    ).rejects.toBeInstanceOf(InvalidStockInputError);
+    expect(ledger.findMovementByIdempotency).not.toHaveBeenCalled();
+  });
+
+  it('rejects a lookup replay when the body differs', async () => {
+    ledger.findMovementByIdempotency.mockResolvedValue(movement);
+
+    await expect(
+      useCase.execute({
+        productId: 'p1',
+        locationId: 'l1',
+        quantityDelta: '9',
+        reasonCode: 'MISCOUNT',
+        note: 'aisle',
+        actor,
+        idempotencyKey: 'key-1',
+      }),
+    ).rejects.toBeInstanceOf(StockIdempotencyMismatchError);
+    expect(ledger.persistAdjustment).not.toHaveBeenCalled();
+  });
+
+  it('rejects a P2002 replay when the body differs', async () => {
+    ledger.findMovementByIdempotency.mockResolvedValue(null);
+    ledger.persistAdjustment.mockResolvedValue({
+      ok: true,
+      replayed: true,
+      movement,
+    });
+
+    await expect(
+      useCase.execute({
+        productId: 'p1',
+        locationId: 'l1',
+        quantityDelta: '9',
+        reasonCode: 'MISCOUNT',
+        note: 'aisle',
+        actor,
+        idempotencyKey: 'key-1',
+      }),
+    ).rejects.toBeInstanceOf(StockIdempotencyMismatchError);
+  });
+
+  it('maps no_variance to StockNoVarianceError', async () => {
+    ledger.findMovementByIdempotency.mockResolvedValue(null);
+    ledger.persistAdjustment.mockResolvedValue({
+      ok: false,
+      reason: 'no_variance',
+    });
+
+    await expect(
+      useCase.execute({
+        productId: 'p1',
+        locationId: 'l1',
+        countedQuantity: '10',
+        reasonCode: 'MISCOUNT',
+        actor,
+        idempotencyKey: 'nv',
+      }),
+    ).rejects.toBeInstanceOf(StockNoVarianceError);
+  });
+});

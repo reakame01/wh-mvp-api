@@ -45,3 +45,12 @@ export function requireNonZeroDecimalString(raw: string): string {
   }
   return formatScaledToDecimalString(scaled);
 }
+
+/** Parse a count: decimal string, ≥ 0, ≤ 4 dp, within Decimal(18,4). */
+export function requireNonNegativeDecimalString(raw: string): string {
+  const scaled = parseDecimalStringToScaled(raw);
+  if (scaled < 0n) {
+    throw new InvalidStockInputError('countedQuantity must not be negative');
+  }
+  return formatScaledToDecimalString(scaled);
+}

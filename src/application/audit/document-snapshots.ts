@@ -19,6 +19,7 @@ export function adjustmentSnapshot(input: {
   locationId: string;
   type: string;
   quantityDelta: string;
+  countedQuantity?: string | null;
   reasonCode: string | null;
   note: string | null;
 }): AuditSnapshot {
@@ -29,6 +30,9 @@ export function adjustmentSnapshot(input: {
       locationId: input.locationId,
       type: input.type,
       quantityDelta: input.quantityDelta,
+      ...(input.countedQuantity != null
+        ? { countedQuantity: input.countedQuantity }
+        : {}),
       reasonCode: input.reasonCode,
       note: input.note,
     },

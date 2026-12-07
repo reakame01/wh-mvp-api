@@ -10,10 +10,17 @@ export class CreateAdjustmentDto {
   @MinLength(1)
   locationId!: string;
 
-  /** Decimal string — never JSON number. */
+  /** Decimal string — never JSON number. Exactly one of this or countedQuantity. */
+  @IsOptional()
   @IsString()
   @MinLength(1)
-  quantityDelta!: string;
+  quantityDelta?: string;
+
+  /** Physical count as a decimal string. Exactly one of this or quantityDelta. */
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  countedQuantity?: string;
 
   @IsString()
   @IsIn([...ADJUSTMENT_REASON_CODES])

@@ -67,6 +67,7 @@ export class StockController {
       productId: dto.productId,
       locationId: dto.locationId,
       quantityDelta: dto.quantityDelta,
+      countedQuantity: dto.countedQuantity,
       reasonCode: dto.reasonCode,
       note: dto.note,
       actor: toAuditActor(user),

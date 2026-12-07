@@ -18,7 +18,25 @@ export class StockInsufficientError extends StockError {
   constructor() {
     super(
       'STOCK_INSUFFICIENT',
-      'Adjustment would make on-hand quantity negative',
+      'Adjustment would leave on-hand below reserved',
+    );
+  }
+}
+
+export class StockNoVarianceError extends StockError {
+  constructor() {
+    super(
+      'STOCK_NO_VARIANCE',
+      'Counted quantity matches on-hand; nothing to adjust',
+    );
+  }
+}
+
+export class StockIdempotencyMismatchError extends StockError {
+  constructor() {
+    super(
+      'STOCK_IDEMPOTENCY_MISMATCH',
+      'Idempotency-Key was reused with a different adjustment body',
     );
   }
 }

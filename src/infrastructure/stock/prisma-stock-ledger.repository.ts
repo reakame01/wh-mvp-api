@@ -29,11 +29,14 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { parseBalanceSort, parseMovementSort } from './stock-sort';
 
+type AdjustmentRejectReason =
+  'insufficient' | 'no_variance' | 'product_inactive' | 'location_inactive';
+
 /** Thrown inside a txn so Prisma rolls back (including a just-inserted zero balance). */
-class InsufficientStockTxnError extends Error {
-  constructor() {
-    super('STOCK_INSUFFICIENT');
-    this.name = 'InsufficientStockTxnError';
+class AdjustmentRejectedTxnError extends Error {
+  constructor(readonly reason: AdjustmentRejectReason) {
+    super(reason);
+    this.name = 'AdjustmentRejectedTxnError';
   }
 }
 
@@ -103,17 +106,11 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
         if (!product) {
           return { ok: false, reason: 'product_not_found' };
         }
-        if (!product.isActive) {
-          return { ok: false, reason: 'product_inactive' };
-        }
 
         const locations = await lockLocationsForShare(tx, [input.locationId]);
         const location = locations[0];
         if (!location) {
           return { ok: false, reason: 'location_not_found' };
-        }
-        if (!location.isActive) {
-          return { ok: false, reason: 'location_inactive' };
         }
 
         await tx.$executeRaw`
@@ -133,21 +130,38 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
         `;
         const balance = locked[0];
         if (!balance) {
-          // Rollback any INSERT … ON CONFLICT balance row from this txn.
-          throw new InsufficientStockTxnError();
+          throw new AdjustmentRejectedTxnError('insufficient');
         }
 
-        const nextOnHandScaled =
-          parseDecimalStringToScaled(balance.on_hand.toFixed(4)) +
-          parseDecimalStringToScaled(input.quantityDelta);
+        const onHandScaled = parseDecimalStringToScaled(
+          balance.on_hand.toFixed(4),
+        );
+        // Count delta is computed from the locked on_hand so it cannot race
+        // another writer on this bin.
+        const deltaScaled =
+          input.countedQuantity !== undefined
+            ? parseDecimalStringToScaled(input.countedQuantity) - onHandScaled
+            : parseDecimalStringToScaled(input.quantityDelta!);
+        if (deltaScaled === 0n) {
+          throw new AdjustmentRejectedTxnError('no_variance');
+        }
+        // Write-off of closed stock is allowed; adding stock is not.
+        if (deltaScaled > 0n && !product.isActive) {
+          throw new AdjustmentRejectedTxnError('product_inactive');
+        }
+        if (deltaScaled > 0n && !location.isActive) {
+          throw new AdjustmentRejectedTxnError('location_inactive');
+        }
+
+        const nextOnHandScaled = onHandScaled + deltaScaled;
         const reservedScaled = parseDecimalStringToScaled(
           balance.reserved.toFixed(4),
         );
         if (nextOnHandScaled < reservedScaled) {
-          // Rollback any INSERT … ON CONFLICT balance row from this txn.
-          throw new InsufficientStockTxnError();
+          throw new AdjustmentRejectedTxnError('insufficient');
         }
         const nextOnHand = formatScaledToDecimalString(nextOnHandScaled);
+        const quantityDelta = formatScaledToDecimalString(deltaScaled);
         const bin = {
           productId: input.productId,
           locationId: input.locationId,
@@ -159,7 +173,11 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
             productId: input.productId,
             locationId: input.locationId,
             type: 'ADJUSTMENT',
-            quantityDelta: new Prisma.Decimal(input.quantityDelta),
+            quantityDelta: new Prisma.Decimal(quantityDelta),
+            countedQuantity:
+              input.countedQuantity !== undefined
+                ? new Prisma.Decimal(input.countedQuantity)
+                : null,
             reasonCode: input.reasonCode,
             note: input.note,
             createdByUserId: input.actor.userId,
@@ -195,8 +213,8 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
         return { ok: true, replayed: false, movement };
       });
     } catch (error) {
-      if (error instanceof InsufficientStockTxnError) {
-        return { ok: false, reason: 'insufficient' };
+      if (error instanceof AdjustmentRejectedTxnError) {
+        return { ok: false, reason: error.reason };
       }
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
