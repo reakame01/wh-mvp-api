@@ -280,7 +280,13 @@
               "pm.test('status 200', () => pm.response.to.have.status(200));",
               "const body = pm.response.json();",
               "pm.test('has movement', () => pm.expect(body.data.length).to.be.at.least(1));",
-              "pm.test('includes seed', () => pm.expect(body.data.some((m) => m.id === pm.environment.get('movementId'))).to.be.true);"
+              "pm.test('includes seed', () => pm.expect(body.data.some((m) => m.id === pm.environment.get('movementId'))).to.be.true);",
+              "const seeded = body.data.find((m) => m.id === pm.environment.get('movementId'));",
+              "pm.test('count and reversal links are null', () => {",
+              "  pm.expect(seeded.countedQuantity).to.eql(null);",
+              "  pm.expect(seeded.reversesMovementId).to.eql(null);",
+              "  pm.expect(seeded.reversedByMovementId).to.eql(null);",
+              "});"
             ]
           }
         }
