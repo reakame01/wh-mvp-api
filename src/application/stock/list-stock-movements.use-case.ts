@@ -4,6 +4,7 @@ import {
   normalizePageQuery,
   type PagedResult,
 } from '../../domain/master-data/pagination';
+import type { AdjustmentReasonCode } from '../../domain/stock/adjustment-reason';
 import type {
   StockMovement,
   StockMovementType,
@@ -27,6 +28,7 @@ export class ListStockMovementsUseCase {
     locationId?: string;
     warehouseId?: string;
     type?: StockMovementType;
+    reasonCode?: AdjustmentReasonCode;
     createdFrom?: Date;
     createdTo?: Date;
     sort?: string;
@@ -39,6 +41,7 @@ export class ListStockMovementsUseCase {
       locationId: input.locationId?.trim() || undefined,
       warehouseId: input.warehouseId?.trim() || undefined,
       type: input.type,
+      reasonCode: input.reasonCode,
       createdFrom: input.createdFrom,
       createdTo: input.createdTo,
       sort: input.sort,

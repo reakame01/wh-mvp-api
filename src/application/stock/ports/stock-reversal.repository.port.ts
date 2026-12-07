@@ -1,6 +1,7 @@
 import type { AdjustmentReasonCode } from '../../../domain/stock/adjustment-reason';
 import type { StockMovement } from '../../../domain/stock/stock-movement';
 import type { AuditActor } from '../../audit/audit-entry';
+import type { StockMovementReaderPort } from './stock-movement-reader.port';
 
 export const STOCK_REVERSAL_REPOSITORY = Symbol('STOCK_REVERSAL_REPOSITORY');
 
@@ -26,9 +27,7 @@ export type PersistReversalResult =
   | { ok: true; movement: StockMovement }
   | { ok: false; reason: PersistReversalReason };
 
-export interface StockReversalRepositoryPort {
-  findMovementById(id: string): Promise<StockMovement | null>;
-
+export interface StockReversalRepositoryPort extends StockMovementReaderPort {
   /**
    * Lock the original bin, append one reversal, and update on_hand.
    * A unique conflict on the reversal link or derived key is already_reversed.

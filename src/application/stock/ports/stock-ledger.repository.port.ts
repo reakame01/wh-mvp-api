@@ -51,6 +51,7 @@ export type StockMovementListQuery = {
   locationId?: string;
   warehouseId?: string;
   type?: StockMovementType;
+  reasonCode?: AdjustmentReasonCode;
   createdFrom?: Date;
   createdTo?: Date;
   sort?: string;

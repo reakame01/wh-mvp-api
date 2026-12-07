@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { GetStockBalanceUseCase } from '../../application/stock/get-stock-balance.use-case';
+import { GetStockMovementUseCase } from '../../application/stock/get-stock-movement.use-case';
 import { ListStockBalancesUseCase } from '../../application/stock/list-stock-balances.use-case';
 import { ListStockMovementsUseCase } from '../../application/stock/list-stock-movements.use-case';
 import { RecordAdjustmentUseCase } from '../../application/stock/record-adjustment.use-case';
@@ -35,6 +36,7 @@ export class StockController {
     private readonly listStockBalances: ListStockBalancesUseCase,
     private readonly getStockBalance: GetStockBalanceUseCase,
     private readonly listStockMovements: ListStockMovementsUseCase,
+    private readonly getStockMovement: GetStockMovementUseCase,
   ) {}
 
   @Get('balances')
@@ -56,6 +58,12 @@ export class StockController {
   @RequirePermissions('stock:read')
   listMovements(@Query() query: ListStockMovementsQueryDto) {
     return this.listStockMovements.execute(query);
+  }
+
+  @Get('movements/:id')
+  @RequirePermissions('stock:read')
+  getMovement(@Param('id') id: string) {
+    return this.getStockMovement.execute(id);
   }
 
   @Post('adjustments')

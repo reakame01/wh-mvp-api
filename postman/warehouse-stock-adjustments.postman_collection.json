@@ -928,6 +928,171 @@
         "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
         "url": "{{baseUrl}}/audit-logs?entityId={{reversalMovementId}}&sort=occurredAt:asc&pageSize=20"
       }
+    },
+    {
+      "name": "24 Get original movement",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('points at the reversal', () => pm.expect(body.reversedByMovementId).to.eql(pm.environment.get('reversalMovementId')));",
+              "pm.test('is not itself a reversal', () => pm.expect(body.reversesMovementId).to.eql(null));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/stock/movements/{{reversalTargetId}}"
+      }
+    },
+    {
+      "name": "25 Get reversal movement",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('points at the original', () => pm.expect(body.reversesMovementId).to.eql(pm.environment.get('reversalTargetId')));",
+              "pm.test('has no further reversal', () => pm.expect(body.reversedByMovementId).to.eql(null));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/stock/movements/{{reversalMovementId}}"
+      }
+    },
+    {
+      "name": "26 Filter by reason",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('includes the original', () => pm.expect(body.data.some((row) => row.id === pm.environment.get('reversalTargetId'))).to.be.true);",
+              "pm.test('every row is FOUND', () => pm.expect(body.data.every((row) => row.reasonCode === 'FOUND')).to.be.true);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/stock/movements?productId={{productId}}&reasonCode=FOUND&pageSize=50"
+      }
+    },
+    {
+      "name": "27 Filter by another type",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('only receipts', () => pm.expect(body.data.every((row) => row.type === 'RECEIPT')).to.be.true);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/stock/movements?productId={{productId}}&type=RECEIPT"
+      }
+    },
+    {
+      "name": "28 Reject unknown type",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/stock/movements?type=BOGUS"
+      }
+    },
+    {
+      "name": "29 Reject lowercase reason",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/stock/movements?reasonCode=lost"
+      }
+    },
+    {
+      "name": "30 Get unknown movement",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 404', () => pm.response.to.have.status(404));",
+              "pm.test('STOCK_MOVEMENT_NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('STOCK_MOVEMENT_NOT_FOUND'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/stock/movements/does-not-exist"
+      }
+    },
+    {
+      "name": "31 Viewer get movement",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('same movement', () => pm.expect(pm.response.json().id).to.eql(pm.environment.get('reversalTargetId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{viewerAccessToken}}" }],
+        "url": "{{baseUrl}}/stock/movements/{{reversalTargetId}}"
+      }
     }
   ]
 }
