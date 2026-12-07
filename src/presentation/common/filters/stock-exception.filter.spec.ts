@@ -1,8 +1,11 @@
 import { ArgumentsHost, HttpStatus } from '@nestjs/common';
 import {
   InvalidStockInputError,
+  StockAdjustmentAlreadyReversedError,
+  StockAdjustmentNotReversibleError,
   StockIdempotencyMismatchError,
   StockInsufficientError,
+  StockMovementNotFoundError,
   StockNoVarianceError,
 } from '../../../domain/stock/stock.errors';
 import { StockExceptionFilter } from './stock-exception.filter';
@@ -36,6 +39,31 @@ describe('StockExceptionFilter', () => {
   it.each([
     ['STOCK_NO_VARIANCE', new StockNoVarianceError()],
     ['STOCK_IDEMPOTENCY_MISMATCH', new StockIdempotencyMismatchError()],
+  ])('maps %s to 409', (code, error) => {
+    const { host, status, json } = hostWithResponse();
+    filter.catch(error, host);
+    expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code }));
+  });
+
+  it('maps a missing movement to 404', () => {
+    const { host, status, json } = hostWithResponse();
+    filter.catch(new StockMovementNotFoundError(), host);
+    expect(status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'STOCK_MOVEMENT_NOT_FOUND' }),
+    );
+  });
+
+  it.each([
+    [
+      'STOCK_ADJUSTMENT_NOT_REVERSIBLE',
+      new StockAdjustmentNotReversibleError(),
+    ],
+    [
+      'STOCK_ADJUSTMENT_ALREADY_REVERSED',
+      new StockAdjustmentAlreadyReversedError(),
+    ],
   ])('maps %s to 409', (code, error) => {
     const { host, status, json } = hostWithResponse();
     filter.catch(error, host);

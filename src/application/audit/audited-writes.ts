@@ -12,6 +12,10 @@ export const AUDITED_WRITES = {
     entityType: 'STOCK_MOVEMENT',
     action: 'STOCK_ADJUSTED',
   },
+  'stock.reverse': {
+    entityType: 'STOCK_MOVEMENT',
+    action: 'STOCK_ADJUSTMENT_REVERSED',
+  },
   'purchaseOrder.create': {
     entityType: 'PURCHASE_ORDER',
     action: 'PURCHASE_ORDER_CREATED',

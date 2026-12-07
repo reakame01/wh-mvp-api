@@ -2,13 +2,20 @@ import { InvalidStockInputError } from './stock.errors';
 
 export const IDEMPOTENCY_KEY_MAX = 128;
 
+/** Prefix of the key derived for POST /stock/adjustments/:id/reversal. */
+export const REVERSAL_IDEMPOTENCY_KEY_PREFIX = 'reversal:';
+
+export function reversalIdempotencyKey(movementId: string): string {
+  return `${REVERSAL_IDEMPOTENCY_KEY_PREFIX}${movementId}`;
+}
+
 /** Prefixes the server derives for GRN, ship, transfer, and reversal keys. */
 export const RESERVED_IDEMPOTENCY_KEY_PREFIXES = [
   'grn:',
   'ship:',
   'transfer-out:',
   'transfer-in:',
-  'reversal:',
+  REVERSAL_IDEMPOTENCY_KEY_PREFIX,
 ] as const;
 
 /**

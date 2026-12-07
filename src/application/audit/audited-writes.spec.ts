@@ -8,8 +8,8 @@ import { AUDITED_WRITES } from './audited-writes';
 describe('AUDITED_WRITES', () => {
   const entries = Object.values(AUDITED_WRITES);
 
-  it('lists the 31 writes with a valid action for each entity type', () => {
-    expect(entries).toHaveLength(31);
+  it('lists the 32 writes with a valid action for each entity type', () => {
+    expect(entries).toHaveLength(32);
     for (const entry of entries) {
       expect(isActionForEntityType(entry.entityType, entry.action)).toBe(true);
     }

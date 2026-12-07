@@ -15,6 +15,13 @@ import {
   StockMovementListQuery,
 } from '../../application/stock/ports/stock-ledger.repository.port';
 import {
+  PersistReversalInput,
+  PersistReversalResult,
+  StockReversalRepositoryPort,
+} from '../../application/stock/ports/stock-reversal.repository.port';
+import { reversalDelta } from '../../domain/stock/adjustment-reversal';
+import { reversalIdempotencyKey } from '../../domain/stock/idempotency-key';
+import {
   formatScaledToDecimalString,
   parseDecimalStringToScaled,
 } from '../../domain/stock/quantity';
@@ -37,6 +44,20 @@ class AdjustmentRejectedTxnError extends Error {
   constructor(readonly reason: AdjustmentRejectReason) {
     super(reason);
     this.name = 'AdjustmentRejectedTxnError';
+  }
+}
+
+type ReversalRejectReason =
+  | 'already_reversed'
+  | 'product_inactive'
+  | 'location_inactive'
+  | 'insufficient';
+
+/** Thrown inside a txn so a rejected reversal rolls back. */
+class ReversalRejectedTxnError extends Error {
+  constructor(readonly reason: ReversalRejectReason) {
+    super(reason);
+    this.name = 'ReversalRejectedTxnError';
   }
 }
 
@@ -81,7 +102,9 @@ function balanceOrderSql(sort: string | undefined): Prisma.Sql {
 }
 
 @Injectable()
-export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
+export class PrismaStockLedgerRepository
+  implements StockLedgerRepositoryPort, StockReversalRepositoryPort
+{
   constructor(private readonly prisma: PrismaService) {}
 
   async findMovementByIdempotency(
@@ -227,6 +250,136 @@ export class PrismaStockLedgerRepository implements StockLedgerRepositoryPort {
         if (existing) {
           return { ok: true, replayed: true, movement: existing };
         }
+      }
+      throw error;
+    }
+  }
+
+  async findMovementById(id: string): Promise<StockMovement | null> {
+    const row = await this.prisma.stockMovement.findUnique({ where: { id } });
+    return row ? mapMovement(row) : null;
+  }
+
+  async persistReversal(
+    input: PersistReversalInput,
+  ): Promise<PersistReversalResult> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const products = await lockProductsForShare(tx, [
+          input.target.productId,
+        ]);
+        const product = products[0];
+        if (!product) {
+          throw new Error('Product row missing for reversal');
+        }
+
+        const locations = await lockLocationsForShare(tx, [
+          input.target.locationId,
+        ]);
+        const location = locations[0];
+        if (!location) {
+          throw new Error('Location row missing for reversal');
+        }
+
+        const locked = await tx.$queryRaw<
+          Array<{ on_hand: Prisma.Decimal; reserved: Prisma.Decimal }>
+        >`
+          SELECT on_hand, reserved
+          FROM stock_balances
+          WHERE product_id = ${input.target.productId}
+            AND location_id = ${input.target.locationId}
+          FOR UPDATE
+        `;
+        const balance = locked[0];
+        if (!balance) {
+          throw new Error('Stock balance row missing for reversal');
+        }
+
+        const existing = await tx.stockMovement.findFirst({
+          where: { reversesMovementId: input.target.id },
+          select: { id: true },
+        });
+        if (existing) {
+          throw new ReversalRejectedTxnError('already_reversed');
+        }
+
+        const quantityDelta = reversalDelta(input.target.quantityDelta);
+        const deltaScaled = parseDecimalStringToScaled(quantityDelta);
+        if (deltaScaled > 0n && !product.isActive) {
+          throw new ReversalRejectedTxnError('product_inactive');
+        }
+        if (deltaScaled > 0n && !location.isActive) {
+          throw new ReversalRejectedTxnError('location_inactive');
+        }
+
+        const onHandScaled = parseDecimalStringToScaled(
+          balance.on_hand.toFixed(4),
+        );
+        const reservedScaled = parseDecimalStringToScaled(
+          balance.reserved.toFixed(4),
+        );
+        const nextOnHandScaled = onHandScaled + deltaScaled;
+        if (nextOnHandScaled < reservedScaled) {
+          throw new ReversalRejectedTxnError('insufficient');
+        }
+
+        const bin = {
+          productId: input.target.productId,
+          locationId: input.target.locationId,
+        };
+        const before = await readBalances(tx, [bin]);
+        const created = await tx.stockMovement.create({
+          data: {
+            productId: input.target.productId,
+            locationId: input.target.locationId,
+            type: 'ADJUSTMENT',
+            quantityDelta: new Prisma.Decimal(quantityDelta),
+            countedQuantity: null,
+            reasonCode: input.target.reasonCode,
+            note: input.note,
+            reversesMovementId: input.target.id,
+            createdByUserId: input.actor.userId,
+            idempotencyKey: reversalIdempotencyKey(input.target.id),
+          },
+        });
+        await tx.stockBalance.update({
+          where: {
+            productId_locationId: {
+              productId: input.target.productId,
+              locationId: input.target.locationId,
+            },
+          },
+          data: {
+            onHand: new Prisma.Decimal(
+              formatScaledToDecimalString(nextOnHandScaled),
+            ),
+          },
+        });
+
+        const movement = mapMovement(created);
+        const snapshot = adjustmentSnapshot(movement);
+        await writeAudit(tx, {
+          actor: input.actor,
+          ...AUDITED_WRITES['stock.reverse'],
+          entityId: movement.id,
+          before: snapshot.before,
+          after: snapshot.after,
+          metadata: buildStockEffects(before, await readBalances(tx, [bin]), [
+            movement.id,
+          ]),
+        });
+
+        return { ok: true, movement };
+      });
+    } catch (error) {
+      if (error instanceof ReversalRejectedTxnError) {
+        return { ok: false, reason: error.reason };
+      }
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return { ok: false, reason: 'already_reversed' };
       }
       throw error;
     }
