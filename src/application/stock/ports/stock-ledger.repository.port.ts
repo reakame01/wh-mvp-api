@@ -11,7 +11,10 @@ export const STOCK_LEDGER_REPOSITORY = Symbol('STOCK_LEDGER_REPOSITORY');
 export type RecordAdjustmentPersistInput = {
   productId: string;
   locationId: string;
-  quantityDelta: string;
+  /** Delta mode only. Omit in count mode. */
+  quantityDelta?: string;
+  /** Count mode only. Omit in delta mode. */
+  countedQuantity?: string;
   reasonCode: AdjustmentReasonCode;
   note: string | null;
   actor: AuditActor;
@@ -27,7 +30,8 @@ export type RecordAdjustmentPersistResult =
         | 'location_not_found'
         | 'product_inactive'
         | 'location_inactive'
-        | 'insufficient';
+        | 'insufficient'
+        | 'no_variance';
     };
 
 export type StockBalanceListQuery = {

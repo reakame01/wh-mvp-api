@@ -52,6 +52,29 @@ describe('document audit snapshots', () => {
     snapshots.push(snapshot);
   });
 
+  it('records the counted quantity on a count adjustment', () => {
+    const snapshot = adjustmentSnapshot({
+      productId: 'p1',
+      locationId: 'l1',
+      type: 'ADJUSTMENT',
+      quantityDelta: '-3.0000',
+      countedQuantity: '7.0000',
+      reasonCode: 'MISCOUNT',
+      note: 'Aisle B recount',
+    });
+    expect(snapshot.before).toBeNull();
+    expect(snapshot.after).toEqual({
+      productId: 'p1',
+      locationId: 'l1',
+      type: 'ADJUSTMENT',
+      quantityDelta: '-3.0000',
+      countedQuantity: '7.0000',
+      reasonCode: 'MISCOUNT',
+      note: 'Aisle B recount',
+    });
+    expectNoSecrets(snapshot);
+  });
+
   it('records a created purchase order as header fields plus a line count', () => {
     const snapshot = purchaseOrderCreatedSnapshot({
       number: 'PO-000001',

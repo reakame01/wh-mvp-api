@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
     "name": "Warehouse MVP — Stock Adjustments",
-    "description": "Slice 3.2 smoke: login → ensure product/location → adjust stock → idempotent replay → insufficient reject.",
+    "description": "Slice 3.2 + 8.2 smoke: login → ensure product/location → adjust stock → idempotent replay → insufficient reject → count, no-variance, body mismatch, input limits → audit trails.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [{ "key": "baseUrl", "value": "http://localhost:3000" }],
@@ -267,6 +267,327 @@
       }
     },
     {
+      "name": "09 Read balance before count",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const onHand = Number(pm.response.json().onHand);",
+              "pm.environment.set('countTarget', (onHand + 3).toFixed(4));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/stock/balances/{{productId}}/{{locationId}}"
+      }
+    },
+    {
+      "name": "10 Count to on-hand + 3",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('countKey', `count-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.environment.set('countMovementId', body.id);",
+              "pm.test('delta is the variance', () => pm.expect(body.quantityDelta).to.eql('3.0000'));",
+              "pm.test('counted quantity stored', () => pm.expect(body.countedQuantity).to.eql(pm.environment.get('countTarget')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{countKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locationId\": \"{{locationId}}\",\n  \"countedQuantity\": \"{{countTarget}}\",\n  \"reasonCode\": \"MISCOUNT\",\n  \"note\": \"Postman recount\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments"
+      }
+    },
+    {
+      "name": "11 Count replay returns original",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('same movement', () => pm.expect(pm.response.json().id).to.eql(pm.environment.get('countMovementId')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{countKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locationId\": \"{{locationId}}\",\n  \"countedQuantity\": \"{{countTarget}}\",\n  \"reasonCode\": \"MISCOUNT\",\n  \"note\": \"Postman recount\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments"
+      }
+    },
+    {
+      "name": "12 Count equal to on-hand",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('noVarianceKey', `count-nv-${Date.now()}`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 409', () => pm.response.to.have.status(409));",
+              "pm.test('STOCK_NO_VARIANCE', () => pm.expect(pm.response.json().code).to.eql('STOCK_NO_VARIANCE'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{noVarianceKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locationId\": \"{{locationId}}\",\n  \"countedQuantity\": \"{{countTarget}}\",\n  \"reasonCode\": \"MISCOUNT\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments"
+      }
+    },
+    {
+      "name": "13 Reuse key with a different body",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 409', () => pm.response.to.have.status(409));",
+              "pm.test('STOCK_IDEMPOTENCY_MISMATCH', () => pm.expect(pm.response.json().code).to.eql('STOCK_IDEMPOTENCY_MISMATCH'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{idemKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locationId\": \"{{locationId}}\",\n  \"quantityDelta\": \"11\",\n  \"reasonCode\": \"FOUND\",\n  \"note\": \"seed stock\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments"
+      }
+    },
+    {
+      "name": "14 Reject both quantities",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.environment.set('bothKey', `both-${Date.now()}`);"]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));",
+              "pm.test('STOCK_INVALID_INPUT', () => pm.expect(pm.response.json().code).to.eql('STOCK_INVALID_INPUT'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{bothKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locationId\": \"{{locationId}}\",\n  \"quantityDelta\": \"1\",\n  \"countedQuantity\": \"1\",\n  \"reasonCode\": \"MISCOUNT\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments"
+      }
+    },
+    {
+      "name": "15 Reject reserved key prefix",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));",
+              "pm.test('STOCK_INVALID_INPUT', () => pm.expect(pm.response.json().code).to.eql('STOCK_INVALID_INPUT'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "grn:postman"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locationId\": \"{{locationId}}\",\n  \"quantityDelta\": \"1\",\n  \"reasonCode\": \"FOUND\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments"
+      }
+    },
+    {
+      "name": "16 Reject note over 500",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set('longNoteKey', `note-${Date.now()}`);",
+              "pm.environment.set('longNote', 'x'.repeat(501));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', () => pm.response.to.have.status(400));",
+              "pm.test('STOCK_INVALID_INPUT', () => pm.expect(pm.response.json().code).to.eql('STOCK_INVALID_INPUT'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{longNoteKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"locationId\": \"{{locationId}}\",\n  \"quantityDelta\": \"1\",\n  \"reasonCode\": \"OTHER\",\n  \"note\": \"{{longNote}}\"\n}"
+        },
+        "url": "{{baseUrl}}/stock/adjustments"
+      }
+    },
+    {
       "name": "Audit trail",
       "event": [
         {
@@ -291,6 +612,34 @@
         "method": "GET",
         "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
         "url": "{{baseUrl}}/audit-logs?entityId={{movementId}}&sort=occurredAt:asc&pageSize=20"
+      }
+    },
+    {
+      "name": "Audit trail of count",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('one entry', () => pm.expect(body.meta.total).to.eql(1));",
+              "pm.test('countedQuantity in after', () => pm.expect(body.data[0].after.countedQuantity).to.eql(pm.environment.get('countTarget')));",
+              "pm.test('delta in after', () => pm.expect(body.data[0].after.quantityDelta).to.eql('3.0000'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/audit-logs?entityId={{countMovementId}}&sort=occurredAt:asc&pageSize=20"
       }
     }
   ]

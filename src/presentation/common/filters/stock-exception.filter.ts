@@ -10,6 +10,8 @@ import { StockError } from '../../../domain/stock/stock.errors';
 const STATUS_BY_CODE: Record<string, number> = {
   STOCK_INVALID_INPUT: HttpStatus.BAD_REQUEST,
   STOCK_INSUFFICIENT: HttpStatus.CONFLICT,
+  STOCK_NO_VARIANCE: HttpStatus.CONFLICT,
+  STOCK_IDEMPOTENCY_MISMATCH: HttpStatus.CONFLICT,
   STOCK_BALANCE_NOT_FOUND: HttpStatus.NOT_FOUND,
   PRODUCT_INACTIVE: HttpStatus.CONFLICT,
   LOCATION_INACTIVE: HttpStatus.CONFLICT,
