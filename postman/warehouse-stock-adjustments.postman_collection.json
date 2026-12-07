@@ -179,7 +179,12 @@
               "const body = pm.response.json();",
               "pm.environment.set('movementId', body.id);",
               "pm.test('delta', () => pm.expect(body.quantityDelta).to.eql('10.0000'));",
-              "pm.test('reason', () => pm.expect(body.reasonCode).to.eql('FOUND'));"
+              "pm.test('reason', () => pm.expect(body.reasonCode).to.eql('FOUND'));",
+              "pm.test('count and reversal links are null', () => {",
+              "  pm.expect(body.countedQuantity).to.eql(null);",
+              "  pm.expect(body.reversesMovementId).to.eql(null);",
+              "  pm.expect(body.reversedByMovementId).to.eql(null);",
+              "});"
             ]
           }
         }

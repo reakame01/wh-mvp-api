@@ -18,6 +18,12 @@ export type StockMovement = {
   stockAllocationId?: string | null;
   /** Set for TRANSFER_OUT and TRANSFER_IN rows. Absent on movements that predate transfers. */
   stockTransferLineId?: string | null;
+  /** Set by a count adjustment. Null until a count is posted. */
+  countedQuantity?: string | null;
+  /** Set on a reversal. Null on every other movement. */
+  reversesMovementId?: string | null;
+  /** Id of the reversal, when one exists. Always null until movement reads fill it. */
+  reversedByMovementId?: string | null;
   createdByUserId: string;
   idempotencyKey: string;
   createdAt: Date;

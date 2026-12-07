@@ -268,6 +268,8 @@ model StockMovement {
   goodsReceiptLineId  String?               @unique @map("goods_receipt_line_id")
   stockAllocationId   String?               @unique @map("stock_allocation_id")
   stockTransferLineId String?               @map("stock_transfer_line_id")
+  countedQuantity     Decimal?              @map("counted_quantity") @db.Decimal(18, 4)
+  reversesMovementId  String?               @unique @map("reverses_movement_id")
   createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   product             Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
   location            Location              @relation(fields: [locationId], references: [id], onDelete: Restrict)
@@ -275,6 +277,8 @@ model StockMovement {
   goodsReceiptLine    GoodsReceiptLine?     @relation(fields: [goodsReceiptLineId], references: [id], onDelete: Restrict)
   stockAllocation     StockAllocation?      @relation(fields: [stockAllocationId], references: [id], onDelete: Restrict)
   stockTransferLine   StockTransferLine?    @relation(fields: [stockTransferLineId], references: [id], onDelete: Restrict)
+  reverses            StockMovement?        @relation("StockMovementReversal", fields: [reversesMovementId], references: [id], onDelete: Restrict)
+  reversedBy          StockMovement?        @relation("StockMovementReversal")
 
   @@unique([createdByUserId, idempotencyKey])
   @@unique([stockTransferLineId, type])
