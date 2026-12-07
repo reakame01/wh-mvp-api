@@ -70,6 +70,19 @@ class ReversalRejectedTxnError extends Error {
   }
 }
 
+function findStoredByIdempotency(
+  db: PrismaService | Prisma.TransactionClient,
+  createdByUserId: string,
+  idempotencyKey: string,
+) {
+  return db.stockMovement.findUnique({
+    where: {
+      createdByUserId_idempotencyKey: { createdByUserId, idempotencyKey },
+    },
+    include: MOVEMENT_WITH_REVERSAL,
+  });
+}
+
 function mapMovement(row: MovementRow): StockMovement {
   return {
     id: row.id,
@@ -120,12 +133,11 @@ export class PrismaStockLedgerRepository
     createdByUserId: string,
     idempotencyKey: string,
   ): Promise<StockMovement | null> {
-    const row = await this.prisma.stockMovement.findUnique({
-      where: {
-        createdByUserId_idempotencyKey: { createdByUserId, idempotencyKey },
-      },
-      include: MOVEMENT_WITH_REVERSAL,
-    });
+    const row = await findStoredByIdempotency(
+      this.prisma,
+      createdByUserId,
+      idempotencyKey,
+    );
     return row ? mapMovement(row) : null;
   }
 
@@ -164,6 +176,15 @@ export class PrismaStockLedgerRepository
         const balance = locked[0];
         if (!balance) {
           throw new AdjustmentRejectedTxnError('insufficient');
+        }
+
+        const stored = await findStoredByIdempotency(
+          tx,
+          input.actor.userId,
+          input.idempotencyKey,
+        );
+        if (stored) {
+          return { ok: true, replayed: true, movement: mapMovement(stored) };
         }
 
         const onHandScaled = parseDecimalStringToScaled(
