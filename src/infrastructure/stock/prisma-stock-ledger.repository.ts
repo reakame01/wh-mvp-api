@@ -36,6 +36,15 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { parseBalanceSort, parseMovementSort } from './stock-sort';
 
+/** Reads the reversal id through the unique self relation. Not stored on the row. */
+const MOVEMENT_WITH_REVERSAL = {
+  reversedBy: { select: { id: true } },
+} satisfies Prisma.StockMovementInclude;
+
+type MovementRow = PrismaStockMovement & {
+  reversedBy?: { id: string } | null;
+};
+
 type AdjustmentRejectReason =
   'insufficient' | 'no_variance' | 'product_inactive' | 'location_inactive';
 
@@ -61,7 +70,7 @@ class ReversalRejectedTxnError extends Error {
   }
 }
 
-function mapMovement(row: PrismaStockMovement): StockMovement {
+function mapMovement(row: MovementRow): StockMovement {
   return {
     id: row.id,
     productId: row.productId,
@@ -75,7 +84,7 @@ function mapMovement(row: PrismaStockMovement): StockMovement {
     stockTransferLineId: row.stockTransferLineId,
     countedQuantity: row.countedQuantity?.toFixed(4) ?? null,
     reversesMovementId: row.reversesMovementId,
-    reversedByMovementId: null,
+    reversedByMovementId: row.reversedBy?.id ?? null,
     createdByUserId: row.createdByUserId,
     idempotencyKey: row.idempotencyKey,
     createdAt: row.createdAt,
@@ -115,6 +124,7 @@ export class PrismaStockLedgerRepository
       where: {
         createdByUserId_idempotencyKey: { createdByUserId, idempotencyKey },
       },
+      include: MOVEMENT_WITH_REVERSAL,
     });
     return row ? mapMovement(row) : null;
   }
@@ -256,7 +266,10 @@ export class PrismaStockLedgerRepository
   }
 
   async findMovementById(id: string): Promise<StockMovement | null> {
-    const row = await this.prisma.stockMovement.findUnique({ where: { id } });
+    const row = await this.prisma.stockMovement.findUnique({
+      where: { id },
+      include: MOVEMENT_WITH_REVERSAL,
+    });
     return row ? mapMovement(row) : null;
   }
 
@@ -442,6 +455,9 @@ export class PrismaStockLedgerRepository
     if (query.type) {
       where.type = query.type;
     }
+    if (query.reasonCode) {
+      where.reasonCode = query.reasonCode;
+    }
     if (query.createdFrom || query.createdTo) {
       where.createdAt = {};
       if (query.createdFrom) {
@@ -459,6 +475,7 @@ export class PrismaStockLedgerRepository
         orderBy,
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
+        include: MOVEMENT_WITH_REVERSAL,
       }),
       this.prisma.stockMovement.count({ where }),
     ]);

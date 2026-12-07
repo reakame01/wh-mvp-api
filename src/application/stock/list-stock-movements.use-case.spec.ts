@@ -53,6 +53,24 @@ describe('ListStockMovementsUseCase', () => {
     });
   });
 
+  it('passes a movement type and reason code through to the ledger', async () => {
+    ledger.listMovements.mockResolvedValue({ items: [], total: 0 });
+
+    await useCase.execute({
+      page: 1,
+      pageSize: 20,
+      type: 'RECEIPT',
+      reasonCode: 'FOUND',
+    });
+
+    expect(ledger.listMovements).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'RECEIPT',
+        reasonCode: 'FOUND',
+      }),
+    );
+  });
+
   it('returns empty data for empty history', async () => {
     ledger.listMovements.mockResolvedValue({ items: [], total: 0 });
 
