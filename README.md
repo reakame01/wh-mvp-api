@@ -63,9 +63,13 @@ docker compose --profile full up -d
 | GET | `/auth/me` | Bearer | profile + permission codes for role |
 | POST | `/users` | `users:write` | create user (Admin in seed matrix) |
 
-Access JWT ~15m; refresh ~7d (hash stored server-side, rotated on refresh).
+Access JWT ~15m; refresh ~7d. Only the refresh-token hash is stored.
 
-Authorization uses DB tables `permissions` + `role_permissions` (seeded). Guards use `@RequirePermissions('…')`; role→permission map is loaded into memory on boot.
+Guards accept an access JWT after the signature, the expiry, and `typ = access`. They do not load the user. A deactivated account can keep calling APIs until that access token expires. `GET /auth/me` and `POST /auth/refresh` do load the user and reject an inactive account.
+
+Refresh rotation is two writes, not one transaction: insert the new refresh row, then revoke the old row. Two overlapping refreshes of the same token can both pass the lookup. Login stores the refresh token and `AUTH_LOGIN_SUCCEEDED` in one transaction. Logout revokes the refresh token and writes `AUTH_LOGOUT` in one transaction.
+
+`users:*` is Admin only. `audit:read` is Manager and Admin. Every `*:read` code is Viewer, Staff, Manager, and Admin. `outbound:fulfil` and `transfer:fulfil` are Staff, Manager, and Admin. Other write codes are Manager and Admin. Guards use `@RequirePermissions('…')`. The role map is loaded from `permissions` and `role_permissions` on boot.
 
 ## Master data — Warehouses & Locations (Stage 2.3)
 
@@ -91,6 +95,8 @@ Location codes are unique per warehouse. Deactivating a warehouse is blocked whi
 | GET/PATCH | `/suppliers/:id` | `suppliers:read` / `write` | detail / update / soft deactivate |
 | GET/POST | `/products` | `products:read` / `write` | list (`categoryId`, `search` on sku/name/barcode) / create |
 | GET/PATCH | `/products/:id` | `products:read` / `write` | detail / update; blank barcode → null; `reorderPoint` and optional `standardCost` as decimal strings |
+| GET/POST | `/customers` | `customers:read` / `write` | list / create |
+| GET/PATCH | `/customers/:id` | `customers:read` / `write` | detail / update / soft deactivate |
 
 SKU and codes are trimmed/uppercased. Product create/activate requires an **active** category.
 
@@ -122,15 +128,66 @@ Schema: append-only `stock_movements` + `stock_balances` projection (ADR 0003).
 
 | Method | Path | Permission | Notes |
 |--------|------|------------|-------|
-| POST | `/stock/adjustments` | `stock:write` | requires `Idempotency-Key`; body `quantityDelta` as decimal string + `reasonCode` (+ `note` if `OTHER`) |
+| POST | `/stock/adjustments` | `stock:write` | `Idempotency-Key` required. Exactly one of `quantityDelta` or `countedQuantity`, plus `reasonCode` (`DAMAGED`, `LOST`, `MISCOUNT`, `FOUND`, `OTHER`). `note` is required for `OTHER` |
+| POST | `/stock/adjustments/:movementId/reversal` | `stock:write` | reverse one plain `ADJUSTMENT`. `note` is required (1–500). No client idempotency header; the stored key is `reversal:<movementId>` |
 | GET | `/stock/balances` | `stock:read` | paginated; filters `productId` / `locationId` / `warehouseId` / `lowStock` |
 | GET | `/stock/balances/:productId/:locationId` | `stock:read` | `404 STOCK_BALANCE_NOT_FOUND` if no row |
 | GET | `/stock/movements` | `stock:read` | paginated ledger; filters include every `type` and `reasonCode`, plus `createdFrom` / `createdTo` |
 | GET | `/stock/movements/:id` | `stock:read` | one movement, including reversal links; `404 STOCK_MOVEMENT_NOT_FOUND` |
 
-- **201** first write; **200** idempotent replay (same key, no second delta)
-- Response `available` = `onHand - reserved` (derived; Stage 3 `reserved` is always `0`)
-- DB CHECKs + immutability trigger on movements
+- **201** first adjustment; **200** when the same user repeats the same key and body. A reused key with a different body is `409 STOCK_IDEMPOTENCY_MISMATCH`.
+- A client key must not be blank, longer than 128 characters, or start with `grn:`, `ship:`, `transfer-out:`, `transfer-in:`, or `reversal:`.
+- `available` = `onHand - reserved`. Allocation raises `reserved`. `onHand` cannot fall below `reserved` (`409 STOCK_INSUFFICIENT`).
+- A counted quantity equal to on-hand is `409 STOCK_NO_VARIANCE`. A second reversal of the same adjustment is `409 STOCK_ADJUSTMENT_ALREADY_REVERSED`. A receipt, issue, or transfer movement is `409 STOCK_ADJUSTMENT_NOT_REVERSIBLE`.
+- DB CHECKs and an immutability trigger block updates and deletes of movements.
+
+## Inbound — Purchase orders and goods receipts
+
+`DRAFT` → submit `ORDERED` → partial receipt `PARTIALLY_RECEIVED` → `RECEIVED`. Cancel is only before any receipt.
+
+| Method | Path | Permission | Notes |
+|--------|------|------------|-------|
+| POST | `/purchase-orders` | `inbound:write` | `Idempotency-Key`; creates `DRAFT` |
+| POST | `/purchase-orders/:id/submit` | `inbound:write` | `DRAFT` → `ORDERED` |
+| POST | `/purchase-orders/:id/cancel` | `inbound:write` | only before any goods receipt |
+| GET | `/purchase-orders` | `inbound:read` | `status`, `supplierId`, plus the shared list query |
+| GET | `/purchase-orders/:id` | `inbound:read` | header and lines |
+| POST | `/goods-receipts` | `inbound:write` | `Idempotency-Key`; partial receipt posts `RECEIPT` in the same transaction. Over-receipt is rejected |
+| GET | `/goods-receipts` | `inbound:read` | filter `purchaseOrderId` |
+| GET | `/goods-receipts/:id` | `inbound:read` | one receipt |
+
+Create replay of the same key and body returns **200** instead of **201**.
+
+## Outbound — Sales orders
+
+`DRAFT` → `CONFIRMED` → `ALLOCATED` → `PICKED` → `SHIPPED`. Allocation is all-or-nothing: the API chooses bins in the order's warehouse and raises `reserved`. Ship posts `ISSUE` for the full order and consumes the reservation. Pick and ship require `outbound:fulfil` (Staff, Manager, Admin).
+
+| Method | Path | Permission | Notes |
+|--------|------|------------|-------|
+| POST | `/sales-orders` | `outbound:write` | `Idempotency-Key`; creates `DRAFT` |
+| POST | `/sales-orders/:id/confirm` | `outbound:write` | `DRAFT` → `CONFIRMED` |
+| POST | `/sales-orders/:id/allocate` | `outbound:write` | reserve available stock, or reject the whole order |
+| POST | `/sales-orders/:id/pick` | `outbound:fulfil` | `ALLOCATED` → `PICKED` |
+| POST | `/sales-orders/:id/ship` | `outbound:fulfil` | `PICKED` → `SHIPPED`; posts `ISSUE` |
+| POST | `/sales-orders/:id/cancel` | `outbound:write` | releases an active reservation when the status allows cancel |
+| GET | `/sales-orders` | `outbound:read` | `status`, `customerId`, `warehouseId` |
+| GET | `/sales-orders/:id` | `outbound:read` | header, lines, allocations |
+| GET | `/sales-orders/:id/pick-list` | `outbound:read` | bins to pick |
+
+## Transfers
+
+One flow for a move inside a warehouse and a move between warehouses. The client chooses the source and destination bins. `DRAFT` → dispatch `IN_TRANSIT` → receive `RECEIVED`. Dispatch posts `TRANSFER_OUT` and does not reserve stock. Receive posts `TRANSFER_IN` for the full quantity. Cancel is only from `DRAFT`. Dispatch and receive require `transfer:fulfil`.
+
+| Method | Path | Permission | Notes |
+|--------|------|------------|-------|
+| POST | `/transfers` | `transfer:write` | `Idempotency-Key`; creates `DRAFT` |
+| POST | `/transfers/:id/dispatch` | `transfer:fulfil` | all-or-nothing against `available`; posts `TRANSFER_OUT` |
+| POST | `/transfers/:id/receive` | `transfer:fulfil` | full receipt only; posts `TRANSFER_IN` |
+| POST | `/transfers/:id/cancel` | `transfer:write` | `DRAFT` only |
+| GET | `/transfers` | `transfer:read` | `status`, `fromWarehouseId`, `toWarehouseId`, `productId`. `fromWarehouseId` and `toWarehouseId` are combined with AND |
+| GET | `/transfers/:id` | `transfer:read` | header and lines |
+
+In-transit quantity is the lines of transfers in `IN_TRANSIT`, not a balance column.
 
 ## Audit log (Stage 7.2–7.4)
 
@@ -149,7 +206,7 @@ Login failure is committed in its own transaction, then the response stays `401 
 
 | Write | Action |
 |-------|--------|
-| Adjustment | `STOCK_ADJUSTED` |
+| Adjustment / reversal | `STOCK_ADJUSTED` / `STOCK_ADJUSTMENT_REVERSED` |
 | Purchase order create / submit / cancel | `PURCHASE_ORDER_CREATED` / `SUBMITTED` / `CANCELLED` |
 | Goods receipt | `GOODS_RECEIPT_RECORDED` |
 | Sales order create / confirm / allocate / pick / ship / cancel | `SALES_ORDER_CREATED` / `CONFIRMED` / `ALLOCATED` / `PICKED` / `SHIPPED` / `CANCELLED` |
@@ -194,7 +251,7 @@ Every response, including `401`, `403`, and `404`, carries `X-Request-Id`. A val
 | `npm run test:integration` | Real Postgres: parallel stock adjustments never go negative |
 | `npm run lint` | ESLint |
 | `npm run prisma:deploy` | Apply migrations |
-| `npm run prisma:seed` | Seed admin user |
+| `npm run prisma:seed` | Seed permissions, role grants, and the admin user |
 
 ## Project layout
 
